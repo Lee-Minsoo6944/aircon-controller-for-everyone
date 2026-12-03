@@ -243,7 +243,7 @@ export function TempBoard({ isInstructor, loginHref }: { isInstructor: boolean; 
             <FrontBar />
             <div className="grid grid-cols-3 gap-2">
               {ZONES.map((z) => (
-                <Button key={z.id} size="lg" variant={zone === z.id ? 'primary' : 'outline'} onPress={() => setZone(z.id)} aria-pressed={zone === z.id}>
+                <Button key={z.id} size="lg" variant={zone === z.id ? 'primary' : 'outline'} onPress={() => setZone(z.id)} aria-pressed={zone === z.id} className="min-w-0 px-1">
                   {z.label}
                 </Button>
               ))}
@@ -259,9 +259,11 @@ export function TempBoard({ isInstructor, loginHref }: { isInstructor: boolean; 
                   variant={feel === f.value ? 'primary' : 'outline'}
                   onPress={() => setFeel(f.value)}
                   aria-pressed={feel === f.value}
-                  className="h-auto min-h-14 whitespace-normal px-1 py-2 leading-tight"
+                  className="h-auto min-h-16 min-w-0 flex-col gap-0 whitespace-normal px-0.5 py-2 leading-tight"
                 >
-                  {f.label}
+                  {f.label.split(' ').map((w) => (
+                    <span key={w} className="block">{w}</span>
+                  ))}
                 </Button>
               ))}
             </div>
