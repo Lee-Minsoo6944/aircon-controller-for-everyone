@@ -21,7 +21,7 @@ export default function RootLayout({
     <html lang="ko" suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
-        {/* Pretendard — axhub 디자인 시스템 기본 폰트 (CDN) */}
+        {/* Pretendard — 디자인 시스템 기본 폰트 (CDN) */}
         <link rel="preconnect" href="https://cdn.jsdelivr.net" crossOrigin="" />
         <link
           rel="stylesheet"

@@ -1,15 +1,15 @@
-// POST /api/admin — 강사(앱 소유자)만.
+// POST /api/admin — 리모콘소유자만.
 //   { action: 'setpoint', value: 24 }  현재 에어컨 설정 온도 기록 (value: null 이면 지움)
 //   { action: 'reset' }                 지금까지의 의견을 집계에서 빼고 새로 시작
 import { db, ensureSchema } from '@/lib/db'
-import { isInstructor } from '@/lib/room'
+import { isRemoteOwner } from '@/lib/auth'
 import { WISH_MAX, WISH_MIN, roundHalf } from '@/lib/temp'
 
 export const dynamic = 'force-dynamic'
 
 export async function POST(req: Request) {
-  if (!(await isInstructor())) {
-    return Response.json({ error: '강사(앱 소유자)로 로그인해야 쓸 수 있어요.' }, { status: 403 })
+  if (!(await isRemoteOwner())) {
+    return Response.json({ error: '리모콘소유자로 로그인해야 쓸 수 있어요.' }, { status: 403 })
   }
   const body = (await req.json().catch(() => null)) as { action?: string; value?: unknown } | null
   try {

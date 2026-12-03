@@ -10,13 +10,12 @@ import { APP_ICON, NAVIGATION } from '@/config/navigation'
 
 /**
  * 셸의 브라우저 쪽 — 상단바 · 사이드바 · 좁은 화면 서랍 · 본문 여백.
- * 콘솔과 같은 @jocoding-ax-partners/react 의 TopBar / Sidebar / NavList / PageContainer 를 써요.
- * 로그인 정보(account)는 서버에서 읽어야 해서 AppShell.tsx 가 만들어 넘겨줘요.
+ * @jocoding-ax-partners/react 의 TopBar / Sidebar / NavList / PageContainer 를 써요.
  *
  * 화면을 추가할 땐 이 파일이 아니라 <AppShell> 안에 내용을 넣으세요.
  * 메뉴를 늘리려면 config/navigation.ts 를 고치세요.
  */
-export function Shell({ appName, account, isAdmin = false, children }: { appName: string; account: ReactNode; isAdmin?: boolean; children: ReactNode }) {
+export function Shell({ appName, children }: { appName: string; children: ReactNode }) {
   const path = usePathname()
   // 서랍을 연 화면의 주소를 기억해요. 다른 화면으로 이동하면 주소가 달라져 저절로 닫혀요.
   const [openedAt, setOpenedAt] = useState<string | null>(null)
@@ -24,7 +23,7 @@ export function Shell({ appName, account, isAdmin = false, children }: { appName
   const sections: NavSection[] = [
     {
       key: 'main',
-      items: NAVIGATION.filter((item) => isAdmin || !item.adminOnly).map((item) => ({
+      items: NAVIGATION.map((item) => ({
         key: item.href,
         href: item.href,
         icon: item.icon,
@@ -56,7 +55,6 @@ export function Shell({ appName, account, isAdmin = false, children }: { appName
                       <Drawer.CloseTrigger aria-label="메뉴 닫기" />
                     </Drawer.Header>
                     <Drawer.Body>{nav}</Drawer.Body>
-                    <Drawer.Footer className="justify-between">{account}</Drawer.Footer>
                   </Drawer.Dialog>
                 </Drawer.Content>
               </Drawer.Backdrop>
@@ -64,7 +62,6 @@ export function Shell({ appName, account, isAdmin = false, children }: { appName
             <Brand appName={appName} />
           </div>
         }
-        actions={<div className="hidden items-center gap-3 lg:flex">{account}</div>}
       />
 
       <div className="flex flex-1">

@@ -1,7 +1,8 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
-import { Button, Card, Chip, Spinner, toast } from '@heroui/react'
+import { useRouter } from 'next/navigation'
+import { Button, Card, Chip, Input, Label, Spinner, TextField, toast } from '@heroui/react'
 import { ArrowClockwise, Minus, Plus, Thermometer, Trash } from '@phosphor-icons/react'
 import { useConfirm } from '@/components/ax'
 import {
@@ -55,7 +56,7 @@ const minutesAgo = (iso: string, nowMs: number) => {
   return m <= 0 ? '방금' : `${m}분 전`
 }
 
-export function TempBoard({ isInstructor, loginHref }: { isInstructor: boolean; loginHref: string }) {
+export function TempBoard({ isOwner }: { isOwner: boolean }) {
   const [device, setDevice] = useState('')
   const [state, setState] = useState<State | null>(null)
   const [loadError, setLoadError] = useState(false)
@@ -417,16 +418,8 @@ export function TempBoard({ isInstructor, loginHref }: { isInstructor: boolean; 
         </Card.Content>
       </Card>
 
-      {/* ⑤ 강사 영역 */}
-      {isInstructor ? (
-        <InstructorPanel state={state} rec={rec?.value ?? null} onChanged={load} />
-      ) : (
-        <p className="t-caption px-1">
-          에어컨 담당(앱 소유자)은{' '}
-          {loginHref ? <a className="text-primary underline" href={loginHref}>로그인</a> : '로그인'}
-          하면 이 아래에서 현재 설정 온도를 기록하고 의견을 새로 시작할 수 있어요.
-        </p>
-      )}
+      {/* ⑤ 리모콘소유자 영역 */}
+      {isOwner ? <OwnerPanel state={state} rec={rec?.value ?? null} onChanged={load} /> : <OwnerLogin />}
 
       <p className="t-caption px-1">
         계산 방법: 최근 {WINDOW_MINUTES}분 안에 보낸 의견만 셉니다. 추천 온도 = 희망 온도 중앙값 + 체감 쏠림 보정(평균 체감 × −0.5°C, 최대
@@ -486,8 +479,51 @@ function SetpointAdvice({ setpoint, rec }: { setpoint: number; rec: number }) {
   )
 }
 
-function InstructorPanel({ state, rec, onChanged }: { state: State | null; rec: number | null; onChanged: () => Promise<void> }) {
+function OwnerLogin() {
+  const router = useRouter()
+  const [password, setPassword] = useState('')
+  const [busy, setBusy] = useState(false)
+
+  async function login() {
+    setBusy(true)
+    try {
+      const res = await fetch('/api/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ password }),
+      })
+      const j = await res.json().catch(() => ({}))
+      if (!res.ok) throw new Error(j.error || '로그인하지 못했어요.')
+      router.refresh()
+    } catch (e) {
+      toast.danger(e instanceof Error ? e.message : '로그인하지 못했어요.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <Card>
+      <Card.Header>
+        <Card.Title>리모콘소유자</Card.Title>
+        <Card.Description>비밀번호를 입력하면 설정 온도를 기록하고 의견을 새로 시작할 수 있어요.</Card.Description>
+      </Card.Header>
+      <Card.Content>
+        <form className="flex flex-wrap items-end gap-3" onSubmit={(e) => { e.preventDefault(); login() }}>
+          <TextField type="password" value={password} onChange={setPassword}>
+            <Label>비밀번호</Label>
+            <Input autoComplete="current-password" />
+          </TextField>
+          <Button type="submit" isDisabled={!password || busy}>들어가기</Button>
+        </form>
+      </Card.Content>
+    </Card>
+  )
+}
+
+function OwnerPanel({ state, rec, onChanged }: { state: State | null; rec: number | null; onChanged: () => Promise<void> }) {
   const confirm = useConfirm()
+  const router = useRouter()
   const [sp, setSp] = useState<number>(state?.setpoint ?? WISH_DEFAULT)
   const [busy, setBusy] = useState(false)
   const [init, setInit] = useState(false)
@@ -516,8 +552,8 @@ function InstructorPanel({ state, rec, onChanged }: { state: State | null; rec: 
   return (
     <Card>
       <Card.Header>
-        <Card.Title>강사 · 에어컨 담당</Card.Title>
-        <Card.Description>소유자에게만 보여요. 실제 에어컨을 바꾼 뒤 그 온도를 기록하면 모두의 화면에 표시돼요.</Card.Description>
+        <Card.Title>리모콘소유자</Card.Title>
+        <Card.Description>리모콘소유자에게만 보여요. 실제 에어컨을 바꾼 뒤 그 온도를 기록하면 모두의 화면에 표시돼요.</Card.Description>
       </Card.Header>
       <Card.Content className="flex flex-col gap-4">
         <div className="flex flex-wrap items-center gap-3">
@@ -553,6 +589,15 @@ function InstructorPanel({ state, rec, onChanged }: { state: State | null; rec: 
             }}
           >
             <ArrowClockwise /> 새로 시작
+          </Button>
+          <Button
+            variant="ghost"
+            onPress={async () => {
+              await fetch('/api/login', { method: 'DELETE' })
+              router.refresh()
+            }}
+          >
+            로그아웃
           </Button>
           {state?.setpoint !== null && state?.setpoint !== undefined && (
             <Button variant="ghost" isDisabled={busy} onPress={() => call({ action: 'setpoint', value: null }, '설정 온도 표시를 지웠어요')}>

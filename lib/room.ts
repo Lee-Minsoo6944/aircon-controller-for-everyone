@@ -1,13 +1,6 @@
-// 서버 전용 — 온도 의견 읽기/쓰기와 강사(에어컨 담당) 판별.
+// 서버 전용 — 온도 의견 읽기.
 import { db, ensureSchema } from '@/lib/db'
-import { me } from '@/lib/axhub-server'
 import { WINDOW_MINUTES, ZONE_IDS, type Vote } from '@/lib/temp'
-
-/** 강사 영역을 쓸 수 있는 사람: 이 앱의 소유자(로그인 상태). */
-export async function isInstructor(): Promise<boolean> {
-  const v = await me()
-  return v.authenticated && (v.app_role === 'owner' || v.app_role === 'platform_admin')
-}
 
 export type RoomState = {
   now: string

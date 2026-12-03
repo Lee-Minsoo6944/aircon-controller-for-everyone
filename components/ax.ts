@@ -1,7 +1,7 @@
 'use client'
 
 /**
- * @jocoding-ax-partners/react (axhub 콘솔 공용 컴포넌트) 는 항상 여기서 가져와요.
+ * @jocoding-ax-partners/react (공용 컴포넌트) 는 항상 여기서 가져와요.
  *
  *   import { PageHeader, StatusDot, useConfirm } from '@/components/ax'
  *

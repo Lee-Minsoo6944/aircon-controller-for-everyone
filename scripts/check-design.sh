@@ -4,7 +4,7 @@
 #   bash scripts/check-design.sh              레포 전체 (모든 템플릿)
 #   bash scripts/check-design.sh <템플릿폴더>  한 템플릿만 (배포 전 ci 용)
 #
-# 스택: Tailwind 4 + HeroUI v3(@heroui/react) + @jocoding-ax-partners/design-system (design/axhub.css)
+# 스택: Tailwind 4 + HeroUI v3(@heroui/react) + @jocoding-ax-partners/design-system (app/design.css)
 #
 # 잡는 것
 #   1) 생색  — #hex, bg-[#...], style="color:#..."
@@ -22,9 +22,6 @@ cd "$ROOT"
 
 if [ -n "$SCOPE" ]; then
   DIRS=("$SCOPE")
-elif [ -d nextjs-axhub ] && [ -d design ]; then
-  # 템플릿 레포 — 모든 템플릿을 검사
-  DIRS=(nextjs-axhub)
 else
   # 앱 안 — 자기 소스만 검사
   DIRS=(.)
