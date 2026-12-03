@@ -14,7 +14,7 @@ export default function NotFound() {
         <Card.Header className="items-center">
           <p className="t-caption">404</p>
           <Card.Title>페이지를 찾을 수 없어요</Card.Title>
-          <Card.Description>주소가 바뀌었거나 지워진 페이지예요. 왼쪽 메뉴에서 다시 찾아보세요.</Card.Description>
+          <Card.Description>주소가 바뀌었거나 지워진 페이지예요. 홈에서 다시 시작해 주세요.</Card.Description>
         </Card.Header>
         <Card.Footer>
           <Link className={buttonVariants({ variant: 'primary' })} href="/">
