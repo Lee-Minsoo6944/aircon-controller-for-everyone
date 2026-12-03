@@ -85,6 +85,9 @@ export function ensureSchema(): Promise<void> {
       await migrate`ALTER TABLE room_state ADD COLUMN IF NOT EXISTS setpoint2_at timestamptz`
       // 줄마다 자리 수 (JSON 글자). 비어 있으면 기본값(왼쪽 4, 오른쪽 3).
       await migrate`ALTER TABLE room_state ADD COLUMN IF NOT EXISTS seats text`
+      // 에어컨별 운전 방식: 'cool'(냉방) | 'heat'(난방) | NULL(기록 없음).
+      await migrate`ALTER TABLE room_state ADD COLUMN IF NOT EXISTS mode text`
+      await migrate`ALTER TABLE room_state ADD COLUMN IF NOT EXISTS mode2 text`
       await migrate`INSERT INTO room_state (id) VALUES (1) ON CONFLICT (id) DO NOTHING`
     } finally {
       await migrate.end()

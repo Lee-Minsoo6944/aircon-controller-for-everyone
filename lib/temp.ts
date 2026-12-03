@@ -47,6 +47,13 @@ export const ACS = [
   { id: 2, label: '뒤 에어컨', where: '4줄', rows: [3, 4, 5] },
 ] as const
 
+/** 에어컨 운전 방식. */
+export type AcMode = 'cool' | 'heat'
+export const MODES = [
+  { id: 'cool', label: '냉방' },
+  { id: 'heat', label: '난방' },
+] as const
+
 export const SIDES = [
   { id: 'L', label: '왼쪽' },
   { id: 'R', label: '오른쪽' },

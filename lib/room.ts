@@ -1,8 +1,8 @@
 // 서버 전용 — 온도 의견 읽기.
 import { db, ensureSchema } from '@/lib/db'
-import { WINDOW_MINUTES, ZONE_IDS, parseSeats, type RowSeats, type Vote } from '@/lib/temp'
+import { WINDOW_MINUTES, ZONE_IDS, parseSeats, type AcMode, type RowSeats, type Vote } from '@/lib/temp'
 
-export type Setpoint = { setpoint: number | null; setpointAt: string | null }
+export type Setpoint = { setpoint: number | null; setpointAt: string | null; mode: AcMode | null }
 
 export type RoomState = {
   now: string
@@ -14,7 +14,8 @@ export type RoomState = {
   mine: (Vote & { row: number; side: string; updatedAt: string }) | null
 }
 
-const toSetpoint = (value: string | null, at: Date | null): Setpoint => ({
+const toSetpoint = (value: string | null, at: Date | null, mode: string | null): Setpoint => ({
+  mode: mode === 'cool' || mode === 'heat' ? mode : null,
   setpoint: value === null ? null : Number(value),
   setpointAt: at ? at.toISOString() : null,
 })
@@ -22,8 +23,8 @@ const toSetpoint = (value: string | null, at: Date | null): Setpoint => ({
 export async function readState(device: string | null): Promise<RoomState> {
   await ensureSchema()
   const sql = db()
-  const [room] = await sql<{ setpoint: string | null; setpoint_at: Date | null; setpoint2: string | null; setpoint2_at: Date | null; seats: string | null; since: Date; now: Date }[]>`
-    SELECT setpoint::text, setpoint_at, setpoint2::text, setpoint2_at, seats,
+  const [room] = await sql<{ setpoint: string | null; setpoint_at: Date | null; setpoint2: string | null; setpoint2_at: Date | null; seats: string | null; mode: string | null; mode2: string | null; since: Date; now: Date }[]>`
+    SELECT setpoint::text, setpoint_at, setpoint2::text, setpoint2_at, seats, mode, mode2,
            greatest(now() - make_interval(mins => ${WINDOW_MINUTES}::int), reset_at) AS since,
            now() AS now
     FROM room_state WHERE id = 1`
@@ -38,8 +39,8 @@ export async function readState(device: string | null): Promise<RoomState> {
     since: room.since.toISOString(),
     windowMinutes: WINDOW_MINUTES,
     acs: [
-      toSetpoint(room.setpoint, room.setpoint_at),
-      toSetpoint(room.setpoint2, room.setpoint2_at),
+      toSetpoint(room.setpoint, room.setpoint_at, room.mode),
+      toSetpoint(room.setpoint2, room.setpoint2_at, room.mode2),
     ],
     seats: parseSeats(room.seats),
     // 다른 사람에게는 기기 id 를 보내지 않아요 (익명).

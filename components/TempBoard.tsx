@@ -1,21 +1,21 @@
 'use client'
 
-import { Fragment, useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { Fragment, useCallback, useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react'
 import { useRouter } from 'next/navigation'
-import { Button, Card, Chip, Input, Label, Spinner, TextField, toast } from '@heroui/react'
+import { Button, Card, Chip, Input, Label, Spinner, Switch, TextField, toast } from '@heroui/react'
 import { ArrowClockwise, Minus, Plus, Thermometer, Trash } from '@phosphor-icons/react'
 import { useConfirm } from '@/components/ax'
 import { AcShape } from '@/components/AcShape'
 import {
-  ACS, DEFAULT_SEATS, FEELS, MAX_SEATS, SIDES, WINDOW_MINUTES, WISH_DEFAULT, WISH_MAX, WISH_MIN, WISH_STEP, ZONES,
+  ACS, DEFAULT_SEATS, FEELS, MAX_SEATS, MODES, SIDES, WINDOW_MINUTES, WISH_DEFAULT, WISH_MAX, WISH_MIN, WISH_STEP, ZONES,
   feelWord, fmtShift, fmtTemp, group, histogram, isSplit, recommend, zoneLabel, zoneOf,
-  type Group, type RowSeats, type Vote,
+  type AcMode, type Group, type RowSeats, type Vote,
 } from '@/lib/temp'
 
 type State = {
   now: string
   since: string
-  acs: { setpoint: number | null; setpointAt: string | null }[]
+  acs: { setpoint: number | null; setpointAt: string | null; mode: AcMode | null }[]
   seats: RowSeats[]
   votes: Vote[]
   mine: (Vote & { row: number; side: string; updatedAt: string }) | null
@@ -46,6 +46,11 @@ function deviceId(): string {
     return 'session-' + Math.random().toString(36).slice(2).padEnd(16, '0')
   }
 }
+
+/** 냉방 = 파랑, 난방 = 빨강. */
+const modeColor = (mode: AcMode) => (mode === 'cool' ? '--info' : '--danger')
+const modeStyle = (mode: AcMode | null) =>
+  mode ? { borderColor: `var(${modeColor(mode)})`, background: `color-mix(in oklab, var(${modeColor(mode)}) 18%, var(--surface))` } : undefined
 
 /** 평균 체감 → 칸 배경. 추우면 파랑(info), 더우면 빨강(danger), 진하기 = 쏠림 정도. */
 function tileBg(meanFeel: number | null): string | undefined {
@@ -222,11 +227,23 @@ export function TempBoard({ isOwner }: { isOwner: boolean }) {
                 {perAc.map(({ ac, g, rec }, i) => {
                   const sp = state.acs[i]
                   return (
-                    <section key={ac.id} className="flex flex-col gap-2 rounded-card border border-default bg-muted p-4">
-                      <p className="t-small flex items-center gap-1.5 font-semibold">
-                        <AcShape size={40} /> {ac.label}
-                        <span className="t-caption font-normal">· {ac.where}</span>
-                      </p>
+                    <section key={ac.id} className="flex flex-col gap-2 rounded-card border-2 border-default bg-muted p-4" style={modeStyle(sp.mode)}>
+                      <div className="flex items-center gap-1.5">
+                        <AcShape size={40} />
+                        <p className="t-small min-w-0 font-semibold">
+                          {ac.label}
+                          <span className="t-caption block font-normal">{ac.where}</span>
+                        </p>
+                        <div className="ml-auto shrink-0">
+                          {isOwner ? (
+                            <ModeSwitch ac={ac} mode={sp.mode} onSaved={load} />
+                          ) : sp.mode ? (
+                            <Chip variant="primary" style={{ background: `var(${modeColor(sp.mode)})`, color: 'var(--surface)' }}>
+                              <Chip.Label>{MODES.find((m) => m.id === sp.mode)?.label}</Chip.Label>
+                            </Chip>
+                          ) : null}
+                        </div>
+                      </div>
                       <p className="t-caption">추천 온도</p>
                       <p className={`text-display-02 font-bold leading-none ${rec === null ? 'text-muted' : ''}`}>{rec === null ? '—' : fmtTemp(rec)}</p>
                       <p className="t-small">
@@ -411,6 +428,66 @@ export function TempBoard({ isOwner }: { isOwner: boolean }) {
   )
 }
 
+/** 리모콘소유자용 냉방·난방 토글. 왼쪽 = 냉방(파랑), 오른쪽 = 난방(빨강). 기록 전에는 회색이에요. */
+function ModeSwitch({ ac, mode, onSaved }: { ac: (typeof ACS)[number]; mode: AcMode | null; onSaved: () => Promise<void> }) {
+  const [busy, setBusy] = useState(false)
+
+  async function save(value: AcMode) {
+    setBusy(true)
+    try {
+      const res = await fetch('/api/admin', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'mode', ac: ac.id, value }) })
+      const j = await res.json().catch(() => ({}))
+      if (!res.ok) throw new Error(j.error || '저장하지 못했어요.')
+      await onSaved()
+    } catch (e) {
+      toast.danger(e instanceof Error ? e.message : '저장하지 못했어요.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  // 글자를 눌러도 바뀌어요 (기록 전에 냉방을 고를 때 필요해요).
+  const word = (id: AcMode, label: string) => (
+    <button
+      type="button"
+      disabled={busy}
+      onClick={() => save(id)}
+      aria-label={`${ac.label} ${label}`}
+      aria-pressed={mode === id}
+      className={`t-caption cursor-pointer py-1 ${mode === id ? 'font-bold' : 'text-muted'}`}
+      style={mode === id ? { color: `var(${modeColor(id)})` } : undefined}
+    >
+      {label}
+    </button>
+  )
+
+  return (
+    <div className="flex items-center gap-1.5">
+      {word('cool', '냉방')}
+      <Switch
+        size="lg"
+        aria-label={`${ac.label} 난방 켜기 (끄면 냉방)`}
+        isSelected={mode === 'heat'}
+        isDisabled={busy}
+        onChange={(heat) => save(heat ? 'heat' : 'cool')}
+        style={{
+          '--switch-control-bg': mode ? 'var(--info)' : 'var(--text-muted, var(--muted))',
+          '--switch-control-bg-hover': mode ? 'var(--info)' : 'var(--text-muted, var(--muted))',
+          '--switch-control-bg-checked': 'var(--danger)',
+          '--switch-control-bg-checked-hover': 'var(--danger)',
+        } as CSSProperties}
+      >
+        <Switch.Content>
+          <Switch.Control>
+            <Switch.Thumb />
+          </Switch.Control>
+        </Switch.Content>
+      </Switch>
+      {word('heat', '난방')}
+    </div>
+  )
+}
+
 function Field({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
   return (
     <section className="flex flex-col gap-2">
@@ -431,21 +508,23 @@ function SeatMap({ seats, renderSeat }: { seats: RowSeats[]; renderSeat: (row: n
       {Array.from({ length: count }, (_, i) => <Fragment key={i}>{renderSeat(row, id, i + 1)}</Fragment>)}
     </div>
   )
-  const columns = { gridTemplateColumns: `2rem minmax(0, ${maxL}fr) minmax(0, ${maxR}fr)` }
+  const columns = { gridTemplateColumns: `1.75rem minmax(0, ${maxL}fr) var(--aisle) minmax(0, ${maxR}fr)` }
   return (
-    <div className="flex flex-col gap-1.5">
+    <div className="flex flex-col gap-1.5 [--aisle:1.25rem] sm:[--aisle:4rem]">
       <FrontBar />
-      <div className="grid gap-x-3" style={columns}>
+      <div className="grid gap-x-1.5" style={columns}>
         <span />
         <span className="t-caption text-center">왼쪽</span>
+        <span className="t-caption whitespace-nowrap text-center text-muted">통로</span>
         <span className="t-caption text-center">오른쪽</span>
       </div>
       {seats.map((r, i) => (
         <Fragment key={i}>
           {i === 1 && <AcMarker ac={ACS[0]} />}
-          <div className="grid items-center gap-x-3" style={columns}>
+          <div className="grid items-center gap-x-1.5" style={columns}>
             <span className="t-caption font-semibold">{i + 1}줄</span>
             {side(i + 1, 'L', r.L, maxL)}
+            <span aria-hidden />
             {side(i + 1, 'R', r.R, maxR)}
           </div>
           {i === 3 && <AcMarker ac={ACS[1]} />}
