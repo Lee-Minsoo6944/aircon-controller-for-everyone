@@ -235,13 +235,7 @@ export function TempBoard({ isOwner }: { isOwner: boolean }) {
                           <span className="t-caption block font-normal">{ac.where}</span>
                         </p>
                         <div className="ml-auto shrink-0">
-                          {isOwner ? (
-                            <ModeSwitch ac={ac} mode={sp.mode} onSaved={load} />
-                          ) : sp.mode ? (
-                            <Chip variant="primary" style={{ background: `var(${modeColor(sp.mode)})`, color: 'var(--surface)' }}>
-                              <Chip.Label>{MODES.find((m) => m.id === sp.mode)?.label}</Chip.Label>
-                            </Chip>
-                          ) : null}
+                          <ModeSwitch ac={ac} mode={sp.mode} canEdit={isOwner} onSaved={load} />
                         </div>
                       </div>
                       <p className="t-caption">추천 온도</p>
@@ -256,6 +250,7 @@ export function TempBoard({ isOwner }: { isOwner: boolean }) {
                   )
                 })}
               </div>
+              {!isOwner && <p className="t-caption">냉방·난방 스위치는 아래에서 리모콘소유자로 들어가면 바꿀 수 있어요.</p>}
               {all && (
                 <>
                   <FeelBar g={all} />
@@ -429,7 +424,7 @@ export function TempBoard({ isOwner }: { isOwner: boolean }) {
 }
 
 /** 리모콘소유자용 냉방·난방 토글. 왼쪽 = 냉방(파랑), 오른쪽 = 난방(빨강). 기록 전에는 회색이에요. */
-function ModeSwitch({ ac, mode, onSaved }: { ac: (typeof ACS)[number]; mode: AcMode | null; onSaved: () => Promise<void> }) {
+function ModeSwitch({ ac, mode, canEdit, onSaved }: { ac: (typeof ACS)[number]; mode: AcMode | null; canEdit: boolean; onSaved: () => Promise<void> }) {
   const [busy, setBusy] = useState(false)
 
   async function save(value: AcMode) {
@@ -450,11 +445,11 @@ function ModeSwitch({ ac, mode, onSaved }: { ac: (typeof ACS)[number]; mode: AcM
   const word = (id: AcMode, label: string) => (
     <button
       type="button"
-      disabled={busy}
+      disabled={busy || !canEdit}
       onClick={() => save(id)}
       aria-label={`${ac.label} ${label}`}
       aria-pressed={mode === id}
-      className={`t-caption cursor-pointer py-1 ${mode === id ? 'font-bold' : 'text-muted'}`}
+      className={`t-caption enabled:cursor-pointer py-1 ${mode === id ? 'font-bold' : 'text-muted'}`}
       style={mode === id ? { color: `var(${modeColor(id)})` } : undefined}
     >
       {label}
@@ -468,7 +463,7 @@ function ModeSwitch({ ac, mode, onSaved }: { ac: (typeof ACS)[number]; mode: AcM
         size="lg"
         aria-label={`${ac.label} 난방 켜기 (끄면 냉방)`}
         isSelected={mode === 'heat'}
-        isDisabled={busy}
+        isDisabled={busy || !canEdit}
         onChange={(heat) => save(heat ? 'heat' : 'cool')}
         style={{
           '--switch-control-bg': mode ? 'var(--info)' : 'var(--text-muted, var(--muted))',
@@ -510,7 +505,7 @@ function SeatMap({ seats, renderSeat }: { seats: RowSeats[]; renderSeat: (row: n
   )
   const columns = { gridTemplateColumns: `1.75rem minmax(0, ${maxL}fr) var(--aisle) minmax(0, ${maxR}fr)` }
   return (
-    <div className="flex flex-col gap-1.5 [--aisle:1.25rem] sm:[--aisle:4rem]">
+    <div className="flex flex-col gap-1.5 [--aisle:1.75rem] sm:[--aisle:4.5rem]">
       <FrontBar />
       <div className="grid gap-x-1.5" style={columns}>
         <span />
@@ -520,25 +515,32 @@ function SeatMap({ seats, renderSeat }: { seats: RowSeats[]; renderSeat: (row: n
       </div>
       {seats.map((r, i) => (
         <Fragment key={i}>
-          {i === 1 && <AcMarker ac={ACS[0]} />}
+          {/* 앞 에어컨: 1·2줄 사이 통로 */}
+          {i === 1 && (
+            <div className="grid gap-x-1.5" style={columns}>
+              <div className="col-start-3 flex justify-center"><AcMarker ac={ACS[0]} /></div>
+            </div>
+          )}
           <div className="grid items-center gap-x-1.5" style={columns}>
             <span className="t-caption font-semibold">{i + 1}줄</span>
             {side(i + 1, 'L', r.L, maxL)}
-            <span aria-hidden />
+            {/* 뒤 에어컨: 4줄 통로 */}
+            <div className="flex justify-center">{i === 3 && <AcMarker ac={ACS[1]} />}</div>
             {side(i + 1, 'R', r.R, maxR)}
           </div>
-          {i === 3 && <AcMarker ac={ACS[1]} />}
         </Fragment>
       ))}
     </div>
   )
 }
 
-/** 자리표 안의 에어컨 위치 줄. */
+/** 자리표 통로의 에어컨 위치. */
 function AcMarker({ ac }: { ac: (typeof ACS)[number] }) {
+  const name = `${ac.label} (${ac.where})`
   return (
-    <div className="t-caption flex items-center justify-center gap-1 rounded-md bg-primary-soft py-1 text-primary">
-      <AcShape size={28} /> {ac.label} ({ac.where})
+    <div role="img" aria-label={name} title={name} className="flex flex-col items-center text-primary">
+      <AcShape size={28} />
+      <span className="t-caption hidden whitespace-nowrap sm:block">{ac.label}</span>
     </div>
   )
 }
