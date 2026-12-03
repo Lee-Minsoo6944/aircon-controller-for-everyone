@@ -1,9 +1,10 @@
 // POST /api/admin — 리모콘소유자만.
 //   { action: 'setpoint', ac: 1, value: 24 }  1번(앞)·2번(뒤) 에어컨 설정 온도 기록 (value: null 이면 지움)
+//   { action: 'seats', row: 1, side: 'L', count: 4 }  그 줄 한쪽의 자리 수
 //   { action: 'reset' }                 지금까지의 의견을 집계에서 빼고 새로 시작
 import { db, ensureSchema } from '@/lib/db'
 import { isRemoteOwner } from '@/lib/auth'
-import { WISH_MAX, WISH_MIN, roundHalf } from '@/lib/temp'
+import { DESK_ROWS, MAX_SEATS, WISH_MAX, WISH_MIN, parseSeats, roundHalf } from '@/lib/temp'
 
 export const dynamic = 'force-dynamic'
 
@@ -11,7 +12,7 @@ export async function POST(req: Request) {
   if (!(await isRemoteOwner())) {
     return Response.json({ error: '리모콘소유자로 로그인해야 쓸 수 있어요.' }, { status: 403 })
   }
-  const body = (await req.json().catch(() => null)) as { action?: string; ac?: unknown; value?: unknown } | null
+  const body = (await req.json().catch(() => null)) as { action?: string; ac?: unknown; value?: unknown; row?: unknown; side?: unknown; count?: unknown } | null
   try {
     await ensureSchema()
     const sql = db()
@@ -27,6 +28,18 @@ export async function POST(req: Request) {
       const at = t === null ? null : new Date()
       if (body.ac === 1) await sql`UPDATE room_state SET setpoint = ${value}, setpoint_at = ${at} WHERE id = 1`
       else await sql`UPDATE room_state SET setpoint2 = ${value}, setpoint2_at = ${at} WHERE id = 1`
+      return Response.json({ ok: true })
+    }
+    if (body?.action === 'seats') {
+      const row = Number(body.row)
+      const count = Number(body.count)
+      const side = body.side
+      if (!Number.isInteger(row) || row < 1 || row > DESK_ROWS || (side !== 'L' && side !== 'R') || !Number.isInteger(count) || count < 0 || count > MAX_SEATS) {
+        return Response.json({ error: `자리 수는 0~${MAX_SEATS} 사이예요.` }, { status: 400 })
+      }
+      const [room] = await sql<{ seats: string | null }[]>`SELECT seats FROM room_state WHERE id = 1`
+      const seats = parseSeats(room.seats).map((r, i) => (i === row - 1 ? { ...r, [side]: count } : r))
+      await sql`UPDATE room_state SET seats = ${JSON.stringify(seats)} WHERE id = 1`
       return Response.json({ ok: true })
     }
     if (body?.action === 'reset') {

@@ -67,6 +67,8 @@ export function ensureSchema(): Promise<void> {
       // 6구역(앞·중간·뒤 × 좌·우) 전환: 책상 줄·좌우를 함께 저장해요.
       await migrate`ALTER TABLE temp_votes ADD COLUMN IF NOT EXISTS seat_row smallint`
       await migrate`ALTER TABLE temp_votes ADD COLUMN IF NOT EXISTS seat_side text`
+      // 자리 번호(왼쪽·오른쪽 안에서 1번부터).
+      await migrate`ALTER TABLE temp_votes ADD COLUMN IF NOT EXISTS seat_num smallint`
       // 옛 2×3 구역 의견(줄 정보 없음)은 새 구역과 맞지 않아 지워요. 새 의견은 항상 줄이 있어 영향 없어요.
       await migrate`DELETE FROM temp_votes WHERE seat_row IS NULL`
       // 강의실 상태: 한 줄(id=1). 현재 에어컨 설정 온도와 "새로 시작" 시각.
@@ -81,6 +83,8 @@ export function ensureSchema(): Promise<void> {
       // 에어컨 2대: 기존 setpoint 는 1번, setpoint2 는 2번 에어컨이에요.
       await migrate`ALTER TABLE room_state ADD COLUMN IF NOT EXISTS setpoint2 numeric(3,1)`
       await migrate`ALTER TABLE room_state ADD COLUMN IF NOT EXISTS setpoint2_at timestamptz`
+      // 줄마다 자리 수 (JSON 글자). 비어 있으면 기본값(왼쪽 4, 오른쪽 3).
+      await migrate`ALTER TABLE room_state ADD COLUMN IF NOT EXISTS seats text`
       await migrate`INSERT INTO room_state (id) VALUES (1) ON CONFLICT (id) DO NOTHING`
     } finally {
       await migrate.end()

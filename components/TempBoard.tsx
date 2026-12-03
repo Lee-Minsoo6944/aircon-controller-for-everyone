@@ -7,22 +7,26 @@ import { ArrowClockwise, Minus, Plus, Thermometer, Trash } from '@phosphor-icons
 import { useConfirm } from '@/components/ax'
 import { AcShape } from '@/components/AcShape'
 import {
-  ACS, BANDS, DESK_ROWS, FEELS, SIDES, WINDOW_MINUTES, WISH_DEFAULT, WISH_MAX, WISH_MIN, WISH_STEP, ZONES,
-  feelWord, fmtShift, fmtTemp, group, histogram, isSplit, recommend, rowsLabel, zoneLabel, zoneOf,
-  type Group, type Vote,
+  ACS, DEFAULT_SEATS, FEELS, MAX_SEATS, SIDES, WINDOW_MINUTES, WISH_DEFAULT, WISH_MAX, WISH_MIN, WISH_STEP, ZONES,
+  feelWord, fmtShift, fmtTemp, group, histogram, isSplit, recommend, zoneLabel, zoneOf,
+  type Group, type RowSeats, type Vote,
 } from '@/lib/temp'
 
 type State = {
   now: string
   since: string
   acs: { setpoint: number | null; setpointAt: string | null }[]
+  seats: RowSeats[]
   votes: Vote[]
   mine: (Vote & { row: number; side: string; updatedAt: string }) | null
 }
 
-type Seat = { row: number; side: string }
+type Seat = { row: number; side: 'L' | 'R'; num: number }
 const isSeat = (x: unknown): x is Seat =>
-  !!x && typeof x === 'object' && zoneOf(Number((x as Seat).row), String((x as Seat).side)) !== null
+  !!x && typeof x === 'object' && zoneOf(Number((x as Seat).row), String((x as Seat).side)) !== null && Number((x as Seat).num) >= 1
+const toSeat = (x: { row: number; side: string; num?: number | null }): Seat => ({ row: Number(x.row), side: x.side as Seat['side'], num: Number(x.num) })
+const seatName = (s: { row: number; side: string; num?: number | null }) =>
+  `${s.row}줄 ${SIDES.find((x) => x.id === s.side)?.label}${s.num ? ` ${s.num}번` : ''}`
 
 const POLL_MS = 5000
 const DEVICE_KEY = 'classroom-temp:device'
@@ -76,7 +80,7 @@ export function TempBoard({ isOwner }: { isOwner: boolean }) {
     try {
       const d = JSON.parse(localStorage.getItem(DRAFT_KEY) ?? 'null')
       if (d && typeof d === 'object') {
-        if (isSeat(d.seat)) setSeat({ row: Number(d.seat.row), side: String(d.seat.side) })
+        if (isSeat(d.seat)) setSeat(toSeat(d.seat))
         if (typeof d.wish === 'number' && d.wish >= WISH_MIN && d.wish <= WISH_MAX) setWish(d.wish)
       }
     } catch {}
@@ -119,13 +123,16 @@ export function TempBoard({ isOwner }: { isOwner: boolean }) {
     if (synced || !state) return
     setSynced(true)
     if (state.mine) {
-      if (isSeat(state.mine)) setSeat({ row: state.mine.row, side: state.mine.side })
+      if (isSeat(state.mine)) setSeat(toSeat(state.mine))
       setFeel(state.mine.feel)
       setWish(state.mine.wish)
     }
   }, [state, synced])
 
   const votes = useMemo(() => state?.votes ?? [], [state])
+  const seats = state?.seats ?? DEFAULT_SEATS
+  // 고른 자리가 줄어든 자리 수 밖이면 다시 골라야 해요.
+  const seatOk = !!seat && seat.num <= seats[seat.row - 1][seat.side]
   const all = useMemo(() => group(votes), [votes])
   // 에어컨별: 담당 줄의 의견만으로 추천 온도를 계산해요.
   const perAc = useMemo(
@@ -135,11 +142,6 @@ export function TempBoard({ isOwner }: { isOwner: boolean }) {
     }),
     [votes],
   )
-  const byZone = useMemo(() => {
-    const m: Record<string, Group | null> = {}
-    for (const z of ZONES) m[z.id] = group(votes.filter((v) => v.zone === z.id))
-    return m
-  }, [votes])
   const filtered = filter === 'all' ? votes : votes.filter((v) => v.zone === filter)
   const fGroup = group(filtered)
   const hist = histogram(filtered)
@@ -152,13 +154,13 @@ export function TempBoard({ isOwner }: { isOwner: boolean }) {
   void tick
 
   async function send() {
-    if (!seat || !zone || feel === null || !device) return
+    if (!seat || !seatOk || feel === null || !device) return
     setSending(true)
     try {
       const res = await fetch('/api/vote', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ device, row: seat.row, side: seat.side, feel, wish }),
+        body: JSON.stringify({ device, row: seat.row, side: seat.side, num: seat.num, feel, wish }),
       })
       const j = await res.json().catch(() => ({}))
       if (!res.ok) throw new Error(j.error || '저장하지 못했어요.')
@@ -184,7 +186,7 @@ export function TempBoard({ isOwner }: { isOwner: boolean }) {
 
   const mine = state?.mine ?? null
   const mineLeft = mine ? Math.max(0, WINDOW_MINUTES - Math.floor((nowMs - new Date(mine.updatedAt).getTime()) / 60000)) : 0
-  const changed = !mine || mine.row !== seat?.row || mine.side !== seat?.side || mine.feel !== feel || mine.wish !== wish
+  const changed = !mine || mine.row !== seat?.row || mine.side !== seat?.side || mine.num !== seat?.num || mine.feel !== feel || mine.wish !== wish
 
   return (
     <div className="flex flex-col gap-6">
@@ -259,37 +261,22 @@ export function TempBoard({ isOwner }: { isOwner: boolean }) {
       <Card>
         <Card.Header>
           <Card.Title>내 의견 보내기</Card.Title>
-          <Card.Description>이름 없이 익명으로 저장돼요. 한 기기에 의견 하나 — 다시 보내면 바뀌어요.</Card.Description>
+          <Card.Description>이름 없이 저장되고, 고른 자리에 표시돼요. 한 기기에 의견 하나 — 다시 보내면 바뀌어요.</Card.Description>
         </Card.Header>
         <Card.Content className="flex flex-col gap-6">
-          <Field label="1. 내 자리" hint={`책상 ${DESK_ROWS}줄 · 칠판을 바라볼 때 왼쪽/오른쪽`}>
-            <FrontBar />
-            <div className="flex flex-col gap-3">
-              {BANDS.map((band) => (
-                <div key={band.id} className="grid grid-cols-[3.25rem_minmax(0,1fr)] gap-2">
-                  <BandLabel label={band.label} rows={band.rows} />
-                  <div className="flex flex-col gap-1.5">
-                    {band.rows.map((r) => (
-                      <Fragment key={r}>
-                        {r === 2 && <AcMarker ac={ACS[0]} />}
-                        <div className="grid grid-cols-2 gap-1.5">
-                          {SIDES.map((sd) => {
-                            const on = seat?.row === r && seat.side === sd.id
-                            return (
-                              <Button key={sd.id} variant={on ? 'primary' : 'outline'} onPress={() => setSeat({ row: r, side: sd.id })} aria-pressed={on} className={`h-11 w-full min-w-0 px-1 ${on ? '' : 'choice'}`}>
-                                {r}줄 {sd.label}
-                              </Button>
-                            )
-                          })}
-                        </div>
-                        {r === 4 && <AcMarker ac={ACS[1]} />}
-                      </Fragment>
-                    ))}
-                  </div>
-                </div>
-              ))}
-            </div>
-            {seat && zone && <p className="t-caption">→ {zoneLabel(zone)} 구역으로 집계돼요.</p>}
+          <Field label="1. 내 자리" hint="칠판을 바라볼 때 왼쪽 · 오른쪽">
+            <SeatMap
+              seats={seats}
+              renderSeat={(row, side, num) => {
+                const on = seat?.row === row && seat.side === side && seat.num === num
+                return (
+                  <Button variant={on ? 'primary' : 'outline'} onPress={() => setSeat({ row, side, num })} aria-pressed={on} aria-label={seatName({ row, side, num })} className={`h-11 w-full min-w-0 px-0 ${on ? '' : 'choice'}`}>
+                    {num}
+                  </Button>
+                )
+              }}
+            />
+            {seat && seatOk && <p className="t-caption">→ 내 자리: {seatName(seat)}</p>}
           </Field>
 
           <Field label="2. 지금 체감">
@@ -322,15 +309,15 @@ export function TempBoard({ isOwner }: { isOwner: boolean }) {
           </Field>
 
           <div className="flex flex-col gap-2">
-            <Button size="lg" fullWidth isDisabled={!zone || feel === null || sending || !device || (!!mine && !changed && mineLeft > 5)} onPress={send}>
+            <Button size="lg" fullWidth isDisabled={!seatOk || feel === null || sending || !device || (!!mine && !changed && mineLeft > 5)} onPress={send}>
               {sending ? <Spinner size="sm" /> : null}
               {mine ? (changed ? '의견 바꾸기' : '같은 의견 다시 보내기') : '의견 보내기'}
             </Button>
-            {(!zone || feel === null) && <p className="t-caption text-center">자리와 체감을 고르면 보낼 수 있어요.</p>}
+            {(!seatOk || feel === null) && <p className="t-caption text-center">자리와 체감을 고르면 보낼 수 있어요.</p>}
             {mine && (
               <div className="flex flex-wrap items-center justify-between gap-2 rounded-card bg-muted p-3">
                 <p className="t-small">
-                  보낸 의견: {mine.row}줄 {SIDES.find((x) => x.id === mine.side)?.label} ({zoneLabel(mine.zone)}) · {FEELS.find((f) => f.value === mine.feel)?.label} · {fmtTemp(mine.wish)}
+                  보낸 의견: {seatName(mine)} · {FEELS.find((f) => f.value === mine.feel)?.label} · {fmtTemp(mine.wish)}
                   <span className="t-caption block">{minutesAgo(mine.updatedAt, nowMs)} 보냄 · 약 {mineLeft}분 뒤 집계에서 빠져요</span>
                 </p>
                 <Button size="sm" variant="ghost" onPress={removeMine}>
@@ -345,46 +332,22 @@ export function TempBoard({ isOwner }: { isOwner: boolean }) {
       {/* ③ 배치도 */}
       <Card>
         <Card.Header>
-          <Card.Title>구역별 현황</Card.Title>
-          <Card.Description>칸 색 = 평균 체감 (파랑 추움 · 빨강 더움). 칸을 누르면 아래 분포가 그 구역만 보여요.</Card.Description>
+          <Card.Title>자리별 현황</Card.Title>
+          <Card.Description>칸 색 = 체감 (파랑 추움 · 빨강 더움), 숫자 = 희망 온도. 같은 자리에 여럿이면 평균 색과 중앙값이에요.</Card.Description>
         </Card.Header>
         <Card.Content className="flex flex-col gap-3">
-          <FrontBar />
-          <div className="grid grid-cols-[3.25rem_minmax(0,1fr)_minmax(0,1fr)] gap-2">
-            {ZONES.flatMap((z) => {
-              const g = byZone[z.id]
-              const active = filter === z.id
-              const band = BANDS.find((b) => b.id === z.band)!
-              const perRow = z.rows.length > 1 && g
-                ? z.rows.map((r) => `${r}줄 ${votes.filter((v) => v.zone === z.id && v.row === r).length}명`).join(' · ')
-                : ''
-              return [
-                ...(z.side === 'L' ? [<BandLabel key={`${z.band}-label`} label={band.label} rows={band.rows} showAc />] : []),
-                <button
-                  key={z.id}
-                  type="button"
-                  onClick={() => setFilter(active ? 'all' : z.id)}
-                  aria-pressed={active}
-                  className={`flex ${z.rows.length > 1 ? 'min-h-32' : 'min-h-24'} flex-col items-start justify-between gap-1 rounded-card border p-2.5 text-left transition-shadow focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent sm:p-3 ${active ? 'border-accent ring-2 ring-accent' : 'border-default'}`}
-                  style={{ background: tileBg(g ? g.meanFeel : null) }}
-                >
-                  <span className="t-caption font-semibold text-default">{z.label}</span>
-                  {g ? (
-                    <>
-                      <span className="text-body-02 font-bold text-default sm:text-heading-05">{feelWord(g.meanFeel)}</span>
-                      <span className="t-caption text-default">
-                        희망 {fmtTemp(g.medianWish)}
-                        <span className="block">{g.n}명 · 체감 {fmtShift(Math.round(g.meanFeel * 10) / 10)}</span>
-                        {perRow && <span className="block text-secondary">{perRow}</span>}
-                      </span>
-                    </>
-                  ) : (
-                    <span className="t-caption">의견 없음</span>
-                  )}
-                </button>,
-              ]
-            })}
-          </div>
+          <SeatMap
+            seats={seats}
+            renderSeat={(row, side, num) => {
+              const g = group(votes.filter((v) => v.row === row && v.side === side && v.num === num))
+              const text = g ? `${seatName({ row, side, num })}: ${feelWord(g.meanFeel)}, 희망 ${fmtTemp(g.medianWish)}, ${g.n}명` : `${seatName({ row, side, num })}: 의견 없음`
+              return (
+                <div role="img" aria-label={text} title={text} className="flex h-11 items-center justify-center rounded-md border border-default" style={{ background: tileBg(g ? g.meanFeel : null) }}>
+                  <span className={`t-caption tabular-nums ${g ? 'font-semibold text-default' : 'text-muted'}`}>{g ? `${g.medianWish}°` : '·'}</span>
+                </div>
+              )
+            }}
+          />
           <div className="flex items-center gap-2" aria-hidden>
             <span className="t-caption">추움</span>
             <span
@@ -438,7 +401,7 @@ export function TempBoard({ isOwner }: { isOwner: boolean }) {
       </Card>
 
       {/* ⑤ 리모콘소유자 영역 */}
-      {isOwner ? <OwnerPanel state={state} recs={perAc.map((p) => p.rec)} onChanged={load} /> : <OwnerLogin />}
+      {isOwner ? <OwnerPanel state={state} seats={seats} recs={perAc.map((p) => p.rec)} onChanged={load} /> : <OwnerLogin />}
 
       <p className="t-caption px-1">
         계산 방법: 최근 {WINDOW_MINUTES}분 안에 보낸 의견만 셉니다. 앞 에어컨은 1·2줄, 뒤 에어컨은 3·4·5줄 의견으로 계산해요. 추천 온도 = 희망 온도 중앙값 + 체감 쏠림 보정(평균 체감 × −0.5°C, 최대
@@ -459,17 +422,35 @@ function Field({ label, hint, children }: { label: string; hint?: string; childr
   )
 }
 
-/** 앞·중간·뒤 구간 이름표 (몇 번째 책상 줄인지 함께). */
-function BandLabel({ label, rows, showAc = false }: { label: string; rows: readonly number[]; showAc?: boolean }) {
-  // 이 구간 안에 놓인 에어컨 (앞: 1·2줄 사이, 뒤: 4줄)
-  const ac = showAc ? ACS.find((a) => rows.includes(a.id === 1 ? 2 : 4)) : undefined
+/** 칠판 기준 자리표. 왼쪽 자리 | 통로 | 오른쪽 자리, 에어컨 위치 포함. */
+function SeatMap({ seats, renderSeat }: { seats: RowSeats[]; renderSeat: (row: number, side: Seat['side'], num: number) => ReactNode }) {
+  const maxL = Math.max(1, ...seats.map((r) => r.L))
+  const maxR = Math.max(1, ...seats.map((r) => r.R))
+  const side = (row: number, id: Seat['side'], count: number, max: number) => (
+    <div className="grid gap-1" style={{ gridColumn: 'span 1', gridTemplateColumns: `repeat(${max}, minmax(0, 1fr))` }}>
+      {Array.from({ length: count }, (_, i) => <Fragment key={i}>{renderSeat(row, id, i + 1)}</Fragment>)}
+    </div>
+  )
+  const columns = { gridTemplateColumns: `2rem minmax(0, ${maxL}fr) minmax(0, ${maxR}fr)` }
   return (
-    <div className="flex flex-col items-center justify-center rounded-card bg-muted px-1 py-2 text-center">
-      <span className="t-small font-semibold">{label}</span>
-      <span className="t-caption">{rowsLabel(rows)}</span>
-      {ac && (
-        <span className="t-caption flex items-center gap-0.5 text-primary"><AcShape size={12} />에어컨</span>
-      )}
+    <div className="flex flex-col gap-1.5">
+      <FrontBar />
+      <div className="grid gap-x-3" style={columns}>
+        <span />
+        <span className="t-caption text-center">왼쪽</span>
+        <span className="t-caption text-center">오른쪽</span>
+      </div>
+      {seats.map((r, i) => (
+        <Fragment key={i}>
+          {i === 1 && <AcMarker ac={ACS[0]} />}
+          <div className="grid items-center gap-x-3" style={columns}>
+            <span className="t-caption font-semibold">{i + 1}줄</span>
+            {side(i + 1, 'L', r.L, maxL)}
+            {side(i + 1, 'R', r.R, maxR)}
+          </div>
+          {i === 3 && <AcMarker ac={ACS[1]} />}
+        </Fragment>
+      ))}
     </div>
   )
 }
@@ -554,7 +535,7 @@ function OwnerLogin() {
   )
 }
 
-function OwnerPanel({ state, recs, onChanged }: { state: State | null; recs: (number | null)[]; onChanged: () => Promise<void> }) {
+function OwnerPanel({ state, seats, recs, onChanged }: { state: State | null; seats: RowSeats[]; recs: (number | null)[]; onChanged: () => Promise<void> }) {
   const confirm = useConfirm()
   const router = useRouter()
   const [busy, setBusy] = useState(false)
@@ -591,6 +572,35 @@ function OwnerPanel({ state, recs, onChanged }: { state: State | null; recs: (nu
             onSave={(value) => call({ action: 'setpoint', ac: ac.id, value }, value === null ? `${ac.label} 표시를 지웠어요` : `${ac.label}을 ${fmtTemp(value)}로 기록했어요`)}
           />
         ))}
+        {state && (
+          <section className="flex flex-col gap-2 rounded-card border border-default bg-muted p-3">
+            <p className="t-small font-semibold">자리 수 <span className="t-caption font-normal">· 줄마다 최대 {MAX_SEATS}자리씩</span></p>
+            <div className="grid max-w-sm grid-cols-[2rem_1fr_1fr] gap-2">
+              <span />
+              {SIDES.map((sd) => <span key={sd.id} className="t-caption text-center">{sd.label}</span>)}
+            </div>
+            {seats.map((r, i) => (
+              <div key={i} className="grid max-w-sm grid-cols-[2rem_1fr_1fr] items-center gap-2">
+                <span className="t-small font-semibold">{i + 1}줄</span>
+                {SIDES.map((sd) => {
+                  const n = r[sd.id]
+                  const set = (count: number) => call({ action: 'seats', row: i + 1, side: sd.id, count }, `${i + 1}줄 ${sd.label}을 ${count}자리로 바꿨어요`)
+                  return (
+                    <div key={sd.id} className="flex items-center justify-center gap-1.5">
+                      <Button isIconOnly size="sm" variant="outline" className="choice" aria-label={`${i + 1}줄 ${sd.label} 자리 빼기`} isDisabled={busy || n <= 0} onPress={() => set(n - 1)}>
+                        <Minus weight="bold" />
+                      </Button>
+                      <output className="t-small min-w-5 text-center font-bold">{n}</output>
+                      <Button isIconOnly size="sm" variant="outline" className="choice" aria-label={`${i + 1}줄 ${sd.label} 자리 더하기`} isDisabled={busy || n >= MAX_SEATS} onPress={() => set(n + 1)}>
+                        <Plus weight="bold" />
+                      </Button>
+                    </div>
+                  )
+                })}
+              </div>
+            ))}
+          </section>
+        )}
         <div className="flex flex-wrap gap-2">
           <Button
             variant="outline"

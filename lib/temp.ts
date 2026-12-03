@@ -12,6 +12,22 @@ export const WISH_DEFAULT = 24
 /** 책상 줄 수. 1줄 = 칠판(스크린) 바로 앞. */
 export const DESK_ROWS = 5
 
+/** 한 줄의 왼쪽·오른쪽 자리 수. 리모콘소유자가 화면에서 줄마다 바꿀 수 있어요. */
+export type RowSeats = { L: number; R: number }
+export const MAX_SEATS = 6
+export const DEFAULT_SEATS: RowSeats[] = Array.from({ length: DESK_ROWS }, () => ({ L: 4, R: 3 }))
+
+const isCount = (n: unknown) => Number.isInteger(n) && (n as number) >= 0 && (n as number) <= MAX_SEATS
+
+/** 저장된 JSON 글자를 자리 수로. 비었거나 이상하면 기본값. */
+export function parseSeats(json: string | null): RowSeats[] {
+  try {
+    const x = JSON.parse(json ?? 'null')
+    if (Array.isArray(x) && x.length === DESK_ROWS && x.every((r) => isCount(r?.L) && isCount(r?.R))) return x
+  } catch {}
+  return DEFAULT_SEATS
+}
+
 /**
  * 앞·중간·뒤 구간과 책상 줄의 대응. 줄 배정을 바꾸려면 rows 만 고치면 돼요.
  * (기본: 1~2줄 앞, 3줄 중간, 4~5줄 뒤)
@@ -62,7 +78,7 @@ export const FEELS = [
   { value: 2, label: '많이 더워요', short: '많이 더움', lines: ['많이', '더워요'] },
 ] as const
 
-export type Vote = { zone: string; feel: number; wish: number; row?: number }
+export type Vote = { zone: string; feel: number; wish: number; row?: number; side?: string; num?: number | null }
 
 /** 평균 체감(−2~+2)을 말로. */
 export function feelWord(mean: number): string {
@@ -140,19 +156,21 @@ export const fmtShift = (x: number) => (x === 0 ? '±0' : `${x > 0 ? '+' : '−'
 
 /** 입력값 검사 (서버에서 씀). 통과하면 정리된 값, 아니면 null. */
 // 구역은 서버가 줄·좌우로 다시 계산해요 (화면이 보낸 구역 값은 믿지 않아요).
-export function parseVote(body: unknown): (Vote & { device: string; row: number; side: string }) | null {
+export function parseVote(body: unknown): (Vote & { device: string; row: number; side: 'L' | 'R'; num: number }) | null {
   if (!body || typeof body !== 'object') return null
   const b = body as Record<string, unknown>
   const device = typeof b.device === 'string' ? b.device : ''
   const row = Number(b.row)
   const side = typeof b.side === 'string' ? b.side : ''
+  const num = Number(b.num)
   const feel = Number(b.feel)
   const wish = Number(b.wish)
   if (!/^[A-Za-z0-9-]{16,64}$/.test(device)) return null
   if (!Number.isInteger(row) || row < 1 || row > DESK_ROWS) return null
   const zone = zoneOf(row, side)
   if (!zone) return null
+  if (!Number.isInteger(num) || num < 1 || num > MAX_SEATS) return null
   if (!Number.isInteger(feel) || feel < -2 || feel > 2) return null
   if (!Number.isFinite(wish) || wish < WISH_MIN || wish > WISH_MAX) return null
-  return { device, row, side, zone, feel, wish: roundHalf(wish) }
+  return { device, row, side: side as 'L' | 'R', num, zone, feel, wish: roundHalf(wish) }
 }
