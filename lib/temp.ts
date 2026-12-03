@@ -9,19 +9,40 @@ export const WISH_MAX = 30
 export const WISH_STEP = 0.5
 export const WISH_DEFAULT = 24
 
-/** 강의실 2×3 구역. row 0 = 앞(칠판 쪽), col 0 = 왼쪽(칠판을 바라볼 때). */
-export const ZONES = [
-  { id: 'FL', row: 0, col: 0, label: '앞 왼쪽' },
-  { id: 'FC', row: 0, col: 1, label: '앞 가운데' },
-  { id: 'FR', row: 0, col: 2, label: '앞 오른쪽' },
-  { id: 'BL', row: 1, col: 0, label: '뒤 왼쪽' },
-  { id: 'BC', row: 1, col: 1, label: '뒤 가운데' },
-  { id: 'BR', row: 1, col: 2, label: '뒤 오른쪽' },
+/** 책상 줄 수. 1줄 = 칠판(스크린) 바로 앞. */
+export const DESK_ROWS = 5
+
+/**
+ * 앞·중간·뒤 구간과 책상 줄의 대응. 줄 배정을 바꾸려면 rows 만 고치면 돼요.
+ * (기본: 1~2줄 앞, 3줄 중간, 4~5줄 뒤)
+ */
+export const BANDS = [
+  { id: 'F', label: '앞', rows: [1, 2] },
+  { id: 'M', label: '중간', rows: [3] },
+  { id: 'B', label: '뒤', rows: [4, 5] },
 ] as const
 
-export type ZoneId = (typeof ZONES)[number]['id']
+export const SIDES = [
+  { id: 'L', label: '왼쪽' },
+  { id: 'R', label: '오른쪽' },
+] as const
+
+/** 강의실 6구역 = 앞·중간·뒤 × 왼쪽·오른쪽 (왼쪽·오른쪽은 칠판을 바라볼 때 기준). */
+export const ZONES = BANDS.flatMap((b) =>
+  SIDES.map((s) => ({ id: `${b.id}${s.id}`, band: b.id, side: s.id, label: `${b.label} ${s.label}`, rows: b.rows as readonly number[] })),
+)
+
 export const ZONE_IDS: readonly string[] = ZONES.map((z) => z.id)
 export const zoneLabel = (id: string) => ZONES.find((z) => z.id === id)?.label ?? id
+export const rowsLabel = (rows: readonly number[]) =>
+  rows.length > 1 ? `${rows[0]}~${rows[rows.length - 1]}줄` : `${rows[0]}줄`
+
+/** 책상 줄(1~5) + 왼쪽/오른쪽 → 구역 id. 범위를 벗어나면 null. */
+export function zoneOf(row: number, side: string): string | null {
+  const band = BANDS.find((b) => (b.rows as readonly number[]).includes(row))
+  if (!band || !SIDES.some((s) => s.id === side)) return null
+  return `${band.id}${side}`
+}
 
 /** 체감 5단계. 음수 = 추움, 양수 = 더움. */
 export const FEELS = [
@@ -32,7 +53,7 @@ export const FEELS = [
   { value: 2, label: '많이 더워요', short: '많이 더움', lines: ['많이', '더워요'] },
 ] as const
 
-export type Vote = { zone: string; feel: number; wish: number }
+export type Vote = { zone: string; feel: number; wish: number; row?: number }
 
 /** 평균 체감(−2~+2)을 말로. */
 export function feelWord(mean: number): string {
@@ -109,16 +130,20 @@ export const fmtTemp = (x: number) => `${x.toFixed(1)}°C`
 export const fmtShift = (x: number) => (x === 0 ? '±0' : `${x > 0 ? '+' : '−'}${Math.abs(x).toFixed(1)}`)
 
 /** 입력값 검사 (서버에서 씀). 통과하면 정리된 값, 아니면 null. */
-export function parseVote(body: unknown): (Vote & { device: string }) | null {
+// 구역은 서버가 줄·좌우로 다시 계산해요 (화면이 보낸 구역 값은 믿지 않아요).
+export function parseVote(body: unknown): (Vote & { device: string; row: number; side: string }) | null {
   if (!body || typeof body !== 'object') return null
   const b = body as Record<string, unknown>
   const device = typeof b.device === 'string' ? b.device : ''
-  const zone = typeof b.zone === 'string' ? b.zone : ''
+  const row = Number(b.row)
+  const side = typeof b.side === 'string' ? b.side : ''
   const feel = Number(b.feel)
   const wish = Number(b.wish)
   if (!/^[A-Za-z0-9-]{16,64}$/.test(device)) return null
-  if (!ZONE_IDS.includes(zone)) return null
+  if (!Number.isInteger(row) || row < 1 || row > DESK_ROWS) return null
+  const zone = zoneOf(row, side)
+  if (!zone) return null
   if (!Number.isInteger(feel) || feel < -2 || feel > 2) return null
   if (!Number.isFinite(wish) || wish < WISH_MIN || wish > WISH_MAX) return null
-  return { device, zone, feel, wish: roundHalf(wish) }
+  return { device, row, side, zone, feel, wish: roundHalf(wish) }
 }

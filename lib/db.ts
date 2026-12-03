@@ -71,6 +71,11 @@ export function ensureSchema(): Promise<void> {
         )
       `
       await migrate`CREATE INDEX IF NOT EXISTS temp_votes_updated_idx ON temp_votes (updated_at)`
+      // 6구역(앞·중간·뒤 × 좌·우) 전환: 책상 줄·좌우를 함께 저장해요.
+      await migrate`ALTER TABLE temp_votes ADD COLUMN IF NOT EXISTS seat_row smallint`
+      await migrate`ALTER TABLE temp_votes ADD COLUMN IF NOT EXISTS seat_side text`
+      // 옛 2×3 구역 의견(줄 정보 없음)은 새 구역과 맞지 않아 지워요. 새 의견은 항상 줄이 있어 영향 없어요.
+      await migrate`DELETE FROM temp_votes WHERE seat_row IS NULL`
       // 강의실 상태: 한 줄(id=1). 현재 에어컨 설정 온도와 "새로 시작" 시각.
       await migrate`
         CREATE TABLE IF NOT EXISTS room_state (

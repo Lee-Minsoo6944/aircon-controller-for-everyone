@@ -28,7 +28,7 @@ export default async function Home() {
  *   - 색은 의미 클래스(bg-content, text-muted, border-default, text-danger), 글자는 t-* (t-small, t-caption).
  *
  * 【이 앱의 구조】
- *   - lib/temp.ts   구역(2×3)·체감 5단계 정의, 추천 온도 계산 (서버·브라우저 공용)
+ *   - lib/temp.ts   구역(앞·중간·뒤 × 좌·우, 책상 5줄)·체감 5단계 정의, 추천 온도 계산 (서버·브라우저 공용)
  *   - lib/room.ts   DB 읽기 + 강사(소유자) 판별 (서버 전용)
  *   - app/api/state 집계용 의견 목록 (최근 30분, "새로 시작" 이후)
  *   - app/api/vote  기기당 의견 하나 저장/삭제

@@ -5,8 +5,8 @@ import { Button, Card, Chip, Spinner, toast } from '@heroui/react'
 import { ArrowClockwise, Minus, Plus, Thermometer, Trash } from '@phosphor-icons/react'
 import { useConfirm } from '@/components/ax'
 import {
-  FEELS, WINDOW_MINUTES, WISH_DEFAULT, WISH_MAX, WISH_MIN, WISH_STEP, ZONES,
-  feelWord, fmtShift, fmtTemp, group, histogram, isSplit, recommend, zoneLabel,
+  BANDS, DESK_ROWS, FEELS, SIDES, WINDOW_MINUTES, WISH_DEFAULT, WISH_MAX, WISH_MIN, WISH_STEP, ZONES,
+  feelWord, fmtShift, fmtTemp, group, histogram, isSplit, recommend, rowsLabel, zoneLabel, zoneOf,
   type Group, type Vote,
 } from '@/lib/temp'
 
@@ -16,8 +16,12 @@ type State = {
   setpoint: number | null
   setpointAt: string | null
   votes: Vote[]
-  mine: (Vote & { updatedAt: string }) | null
+  mine: (Vote & { row: number; side: string; updatedAt: string }) | null
 }
+
+type Seat = { row: number; side: string }
+const isSeat = (x: unknown): x is Seat =>
+  !!x && typeof x === 'object' && zoneOf(Number((x as Seat).row), String((x as Seat).side)) !== null
 
 const POLL_MS = 5000
 const DEVICE_KEY = 'classroom-temp:device'
@@ -58,7 +62,8 @@ export function TempBoard({ isInstructor, loginHref }: { isInstructor: boolean; 
   const [fetchedAt, setFetchedAt] = useState(0)
   const [tick, setTick] = useState(0)
 
-  const [zone, setZone] = useState<string | null>(null)
+  const [seat, setSeat] = useState<Seat | null>(null)
+  const zone = seat ? zoneOf(seat.row, seat.side) : null
   const [feel, setFeel] = useState<number | null>(null)
   const [wish, setWish] = useState(WISH_DEFAULT)
   const [sending, setSending] = useState(false)
@@ -70,7 +75,7 @@ export function TempBoard({ isInstructor, loginHref }: { isInstructor: boolean; 
     try {
       const d = JSON.parse(localStorage.getItem(DRAFT_KEY) ?? 'null')
       if (d && typeof d === 'object') {
-        if (ZONES.some((z) => z.id === d.zone)) setZone(d.zone)
+        if (isSeat(d.seat)) setSeat({ row: Number(d.seat.row), side: String(d.seat.side) })
         if (typeof d.wish === 'number' && d.wish >= WISH_MIN && d.wish <= WISH_MAX) setWish(d.wish)
       }
     } catch {}
@@ -113,7 +118,7 @@ export function TempBoard({ isInstructor, loginHref }: { isInstructor: boolean; 
     if (synced || !state) return
     setSynced(true)
     if (state.mine) {
-      setZone(state.mine.zone)
+      if (isSeat(state.mine)) setSeat({ row: state.mine.row, side: state.mine.side })
       setFeel(state.mine.feel)
       setWish(state.mine.wish)
     }
@@ -139,17 +144,17 @@ export function TempBoard({ isInstructor, loginHref }: { isInstructor: boolean; 
   void tick
 
   async function send() {
-    if (!zone || feel === null || !device) return
+    if (!seat || !zone || feel === null || !device) return
     setSending(true)
     try {
       const res = await fetch('/api/vote', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ device, zone, feel, wish }),
+        body: JSON.stringify({ device, row: seat.row, side: seat.side, feel, wish }),
       })
       const j = await res.json().catch(() => ({}))
       if (!res.ok) throw new Error(j.error || '저장하지 못했어요.')
-      try { localStorage.setItem(DRAFT_KEY, JSON.stringify({ zone, wish })) } catch {}
+      try { localStorage.setItem(DRAFT_KEY, JSON.stringify({ seat, wish })) } catch {}
       toast.success('의견을 보냈어요')
       await load()
     } catch (e) {
@@ -171,7 +176,7 @@ export function TempBoard({ isInstructor, loginHref }: { isInstructor: boolean; 
 
   const mine = state?.mine ?? null
   const mineLeft = mine ? Math.max(0, WINDOW_MINUTES - Math.floor((nowMs - new Date(mine.updatedAt).getTime()) / 60000)) : 0
-  const changed = !mine || mine.zone !== zone || mine.feel !== feel || mine.wish !== wish
+  const changed = !mine || mine.row !== seat?.row || mine.side !== seat?.side || mine.feel !== feel || mine.wish !== wish
 
   return (
     <div className="flex flex-col gap-6">
@@ -239,15 +244,30 @@ export function TempBoard({ isInstructor, loginHref }: { isInstructor: boolean; 
           <Card.Description>이름 없이 익명으로 저장돼요. 한 기기에 의견 하나 — 다시 보내면 바뀌어요.</Card.Description>
         </Card.Header>
         <Card.Content className="flex flex-col gap-6">
-          <Field label="1. 내 자리" hint="칠판(스크린)을 바라보는 방향 기준">
+          <Field label="1. 내 자리" hint={`책상 ${DESK_ROWS}줄 · 칠판을 바라볼 때 왼쪽/오른쪽`}>
             <FrontBar />
-            <div className="grid grid-cols-3 gap-2">
-              {ZONES.map((z) => (
-                <Button key={z.id} size="lg" variant={zone === z.id ? 'primary' : 'outline'} onPress={() => setZone(z.id)} aria-pressed={zone === z.id} className="min-w-0 px-1">
-                  {z.label}
-                </Button>
+            <div className="flex flex-col gap-3">
+              {BANDS.map((band) => (
+                <div key={band.id} className="grid grid-cols-[3.25rem_minmax(0,1fr)] gap-2">
+                  <BandLabel label={band.label} rows={band.rows} />
+                  <div className="flex flex-col gap-1.5">
+                    {band.rows.map((r) => (
+                      <div key={r} className="grid grid-cols-2 gap-1.5">
+                        {SIDES.map((sd) => {
+                          const on = seat?.row === r && seat.side === sd.id
+                          return (
+                            <Button key={sd.id} variant={on ? 'primary' : 'outline'} onPress={() => setSeat({ row: r, side: sd.id })} aria-pressed={on} className="h-11 min-w-0 px-1">
+                              {r}줄 {sd.label}
+                            </Button>
+                          )
+                        })}
+                      </div>
+                    ))}
+                  </div>
+                </div>
               ))}
             </div>
+            {seat && zone && <p className="t-caption">→ {zoneLabel(zone)} 구역으로 집계돼요.</p>}
           </Field>
 
           <Field label="2. 지금 체감">
@@ -290,7 +310,7 @@ export function TempBoard({ isInstructor, loginHref }: { isInstructor: boolean; 
             {mine && (
               <div className="flex flex-wrap items-center justify-between gap-2 rounded-card bg-muted p-3">
                 <p className="t-small">
-                  보낸 의견: {zoneLabel(mine.zone)} · {FEELS.find((f) => f.value === mine.feel)?.label} · {fmtTemp(mine.wish)}
+                  보낸 의견: {mine.row}줄 {SIDES.find((x) => x.id === mine.side)?.label} ({zoneLabel(mine.zone)}) · {FEELS.find((f) => f.value === mine.feel)?.label} · {fmtTemp(mine.wish)}
                   <span className="t-caption block">{minutesAgo(mine.updatedAt, nowMs)} 보냄 · 약 {mineLeft}분 뒤 집계에서 빠져요</span>
                 </p>
                 <Button size="sm" variant="ghost" onPress={removeMine}>
@@ -310,17 +330,22 @@ export function TempBoard({ isInstructor, loginHref }: { isInstructor: boolean; 
         </Card.Header>
         <Card.Content className="flex flex-col gap-3">
           <FrontBar />
-          <div className="grid grid-cols-3 gap-2">
-            {ZONES.map((z) => {
+          <div className="grid grid-cols-[3.25rem_minmax(0,1fr)_minmax(0,1fr)] gap-2">
+            {ZONES.flatMap((z) => {
               const g = byZone[z.id]
               const active = filter === z.id
-              return (
+              const band = BANDS.find((b) => b.id === z.band)!
+              const perRow = z.rows.length > 1 && g
+                ? z.rows.map((r) => `${r}줄 ${votes.filter((v) => v.zone === z.id && v.row === r).length}명`).join(' · ')
+                : ''
+              return [
+                ...(z.side === 'L' ? [<BandLabel key={`${z.band}-label`} label={band.label} rows={band.rows} />] : []),
                 <button
                   key={z.id}
                   type="button"
                   onClick={() => setFilter(active ? 'all' : z.id)}
                   aria-pressed={active}
-                  className={`flex min-h-28 flex-col items-start justify-between gap-1 rounded-card border p-2.5 text-left transition-shadow focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent sm:p-3 ${active ? 'border-accent ring-2 ring-accent' : 'border-default'}`}
+                  className={`flex ${z.rows.length > 1 ? 'min-h-32' : 'min-h-24'} flex-col items-start justify-between gap-1 rounded-card border p-2.5 text-left transition-shadow focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent sm:p-3 ${active ? 'border-accent ring-2 ring-accent' : 'border-default'}`}
                   style={{ background: tileBg(g ? g.meanFeel : null) }}
                 >
                   <span className="t-caption font-semibold text-default">{z.label}</span>
@@ -330,13 +355,14 @@ export function TempBoard({ isInstructor, loginHref }: { isInstructor: boolean; 
                       <span className="t-caption text-default">
                         희망 {fmtTemp(g.medianWish)}
                         <span className="block">{g.n}명 · 체감 {fmtShift(Math.round(g.meanFeel * 10) / 10)}</span>
+                        {perRow && <span className="block text-secondary">{perRow}</span>}
                       </span>
                     </>
                   ) : (
                     <span className="t-caption">의견 없음</span>
                   )}
-                </button>
-              )
+                </button>,
+              ]
             })}
           </div>
           <div className="flex items-center gap-2" aria-hidden>
@@ -418,6 +444,16 @@ function Field({ label, hint, children }: { label: string; hint?: string; childr
       </p>
       {children}
     </section>
+  )
+}
+
+/** 앞·중간·뒤 구간 이름표 (몇 번째 책상 줄인지 함께). */
+function BandLabel({ label, rows }: { label: string; rows: readonly number[] }) {
+  return (
+    <div className="flex flex-col items-center justify-center rounded-card bg-muted px-1 py-2 text-center">
+      <span className="t-small font-semibold">{label}</span>
+      <span className="t-caption">{rowsLabel(rows)}</span>
+    </div>
   )
 }
 
