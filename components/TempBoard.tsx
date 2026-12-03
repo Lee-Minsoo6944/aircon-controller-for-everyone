@@ -3,8 +3,9 @@
 import { Fragment, useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useRouter } from 'next/navigation'
 import { Button, Card, Chip, Input, Label, Spinner, TextField, toast } from '@heroui/react'
-import { ArrowClockwise, Minus, Plus, Snowflake, Thermometer, Trash } from '@phosphor-icons/react'
+import { ArrowClockwise, Minus, Plus, Thermometer, Trash } from '@phosphor-icons/react'
 import { useConfirm } from '@/components/ax'
+import { AcShape } from '@/components/AcShape'
 import {
   ACS, BANDS, DESK_ROWS, FEELS, SIDES, WINDOW_MINUTES, WISH_DEFAULT, WISH_MAX, WISH_MIN, WISH_STEP, ZONES,
   feelWord, fmtShift, fmtTemp, group, histogram, isSplit, recommend, rowsLabel, zoneLabel, zoneOf,
@@ -221,7 +222,7 @@ export function TempBoard({ isOwner }: { isOwner: boolean }) {
                   return (
                     <section key={ac.id} className="flex flex-col gap-2 rounded-card border border-default bg-muted p-4">
                       <p className="t-small flex items-center gap-1.5 font-semibold">
-                        <Snowflake size={16} /> {ac.label}
+                        <AcShape size={40} /> {ac.label}
                         <span className="t-caption font-normal">· {ac.where}</span>
                       </p>
                       <p className="t-caption">추천 온도</p>
@@ -467,7 +468,7 @@ function BandLabel({ label, rows, showAc = false }: { label: string; rows: reado
       <span className="t-small font-semibold">{label}</span>
       <span className="t-caption">{rowsLabel(rows)}</span>
       {ac && (
-        <span className="t-caption flex items-center gap-0.5 text-primary"><Snowflake size={12} />에어컨</span>
+        <span className="t-caption flex items-center gap-0.5 text-primary"><AcShape size={12} />에어컨</span>
       )}
     </div>
   )
@@ -477,7 +478,7 @@ function BandLabel({ label, rows, showAc = false }: { label: string; rows: reado
 function AcMarker({ ac }: { ac: (typeof ACS)[number] }) {
   return (
     <div className="t-caption flex items-center justify-center gap-1 rounded-md bg-primary-soft py-1 text-primary">
-      <Snowflake size={14} /> {ac.label} ({ac.where})
+      <AcShape size={28} /> {ac.label} ({ac.where})
     </div>
   )
 }
