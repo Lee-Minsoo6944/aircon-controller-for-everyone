@@ -1,12 +1,12 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { Fragment, useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useRouter } from 'next/navigation'
 import { Button, Card, Chip, Input, Label, Spinner, TextField, toast } from '@heroui/react'
-import { ArrowClockwise, Minus, Plus, Thermometer, Trash } from '@phosphor-icons/react'
+import { ArrowClockwise, Minus, Plus, Snowflake, Thermometer, Trash } from '@phosphor-icons/react'
 import { useConfirm } from '@/components/ax'
 import {
-  BANDS, DESK_ROWS, FEELS, SIDES, WINDOW_MINUTES, WISH_DEFAULT, WISH_MAX, WISH_MIN, WISH_STEP, ZONES,
+  ACS, BANDS, DESK_ROWS, FEELS, SIDES, WINDOW_MINUTES, WISH_DEFAULT, WISH_MAX, WISH_MIN, WISH_STEP, ZONES,
   feelWord, fmtShift, fmtTemp, group, histogram, isSplit, recommend, rowsLabel, zoneLabel, zoneOf,
   type Group, type Vote,
 } from '@/lib/temp'
@@ -14,8 +14,7 @@ import {
 type State = {
   now: string
   since: string
-  setpoint: number | null
-  setpointAt: string | null
+  acs: { setpoint: number | null; setpointAt: string | null }[]
   votes: Vote[]
   mine: (Vote & { row: number; side: string; updatedAt: string }) | null
 }
@@ -127,7 +126,14 @@ export function TempBoard({ isOwner }: { isOwner: boolean }) {
 
   const votes = useMemo(() => state?.votes ?? [], [state])
   const all = useMemo(() => group(votes), [votes])
-  const rec = all ? recommend(all) : null
+  // 에어컨별: 담당 줄의 의견만으로 추천 온도를 계산해요.
+  const perAc = useMemo(
+    () => ACS.map((ac) => {
+      const g = group(votes.filter((v) => (ac.rows as readonly number[]).includes(v.row ?? 0)))
+      return { ac, g, rec: g ? recommend(g).value : null }
+    }),
+    [votes],
+  )
   const byZone = useMemo(() => {
     const m: Record<string, Group | null> = {}
     for (const z of ZONES) m[z.id] = group(votes.filter((v) => v.zone === z.id))
@@ -186,7 +192,7 @@ export function TempBoard({ isOwner }: { isOwner: boolean }) {
         <Card.Content className="flex flex-col gap-4">
           <div className="flex items-center justify-between gap-3">
             <p className="t-small flex items-center gap-1.5 text-secondary">
-              <Thermometer size={18} /> 지금 추천 온도
+              <Thermometer size={18} /> 에어컨별 온도
             </p>
             <p className="t-caption flex items-center gap-1.5">
               {loadError ? (
@@ -207,30 +213,40 @@ export function TempBoard({ isOwner }: { isOwner: boolean }) {
 
           {!state ? (
             <p className="t-body text-muted">불러오는 중…</p>
-          ) : !all || !rec ? (
-            <div>
-              <p className="text-display-02 font-bold text-muted">—</p>
-              <p className="t-body mt-2">아직 의견이 없어요. 아래에서 첫 의견을 보내 주세요.</p>
-            </div>
           ) : (
             <div className="flex flex-col gap-3">
-              <div className="flex flex-wrap items-end gap-x-4 gap-y-2">
-                <p className="text-display-02 font-bold leading-none">{fmtTemp(rec.value)}</p>
-                {state.setpoint !== null && <SetpointAdvice setpoint={state.setpoint} rec={rec.value} />}
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                {perAc.map(({ ac, g, rec }, i) => {
+                  const sp = state.acs[i]
+                  return (
+                    <section key={ac.id} className="flex flex-col gap-2 rounded-card border border-default bg-muted p-4">
+                      <p className="t-small flex items-center gap-1.5 font-semibold">
+                        <Snowflake size={16} /> {ac.label}
+                        <span className="t-caption font-normal">· {ac.where}</span>
+                      </p>
+                      <p className="t-caption">추천 온도</p>
+                      <p className={`text-display-02 font-bold leading-none ${rec === null ? 'text-muted' : ''}`}>{rec === null ? '—' : fmtTemp(rec)}</p>
+                      <p className="t-small">
+                        현재 설정 <b>{sp.setpoint === null ? '기록 없음' : fmtTemp(sp.setpoint)}</b>
+                        {sp.setpoint !== null && sp.setpointAt && <span className="t-caption"> ({minutesAgo(sp.setpointAt, nowMs)})</span>}
+                      </p>
+                      {sp.setpoint !== null && rec !== null && <SetpointAdvice setpoint={sp.setpoint} rec={rec} />}
+                      <p className="t-caption">{ac.rows.join('·')}줄 {g ? `${g.n}명 참여` : '의견 없음'}</p>
+                    </section>
+                  )
+                })}
               </div>
-              <p className="t-small text-secondary">
-                희망 온도 중앙값 {fmtTemp(rec.base)} · 체감 쏠림 보정 {fmtShift(rec.shift)}°C
-                ({all.hot}명 더움 · {all.n - all.hot - all.cold}명 적당 · {all.cold}명 추움)
-              </p>
-              <FeelBar g={all} />
-              <p className="t-caption">
-                {all.n}명 참여 · 최근 {WINDOW_MINUTES}분 의견
-                {state.setpoint !== null && state.setpointAt && ` · 현재 설정 ${fmtTemp(state.setpoint)} (${minutesAgo(state.setpointAt, nowMs)} 기록)`}
-              </p>
-              {isSplit(all) && (
+              {all && (
+                <>
+                  <FeelBar g={all} />
+                  <p className="t-caption">
+                    전체 {all.n}명 · {all.hot}명 더움 · {all.n - all.hot - all.cold}명 적당 · {all.cold}명 추움 · 최근 {WINDOW_MINUTES}분 의견
+                  </p>
+                </>
+              )}
+              {all && isSplit(all) && (
                 <p className="t-small rounded-card bg-warning-soft p-3 text-warning-soft-foreground">
-                  덥다는 사람과 춥다는 사람이 함께 많아요. 온도보다 구역 차이(바람 방향·햇빛) 문제일 수 있으니 아래 배치도를 보고
-                  풍향을 바꾸거나 자리를 옮겨 보세요.
+                  덥다는 사람과 춥다는 사람이 함께 많아요. 아래 배치도를 보고 풍향을 바꾸거나 자리를 옮겨 보세요.
                 </p>
               )}
             </div>
@@ -253,16 +269,20 @@ export function TempBoard({ isOwner }: { isOwner: boolean }) {
                   <BandLabel label={band.label} rows={band.rows} />
                   <div className="flex flex-col gap-1.5">
                     {band.rows.map((r) => (
-                      <div key={r} className="grid grid-cols-2 gap-1.5">
-                        {SIDES.map((sd) => {
-                          const on = seat?.row === r && seat.side === sd.id
-                          return (
-                            <Button key={sd.id} variant={on ? 'primary' : 'outline'} onPress={() => setSeat({ row: r, side: sd.id })} aria-pressed={on} className="h-11 w-full min-w-0 px-1">
-                              {r}줄 {sd.label}
-                            </Button>
-                          )
-                        })}
-                      </div>
+                      <Fragment key={r}>
+                        {r === 2 && <AcMarker ac={ACS[0]} />}
+                        <div className="grid grid-cols-2 gap-1.5">
+                          {SIDES.map((sd) => {
+                            const on = seat?.row === r && seat.side === sd.id
+                            return (
+                              <Button key={sd.id} variant={on ? 'primary' : 'outline'} onPress={() => setSeat({ row: r, side: sd.id })} aria-pressed={on} className={`h-11 w-full min-w-0 px-1 ${on ? '' : 'choice'}`}>
+                                {r}줄 {sd.label}
+                              </Button>
+                            )
+                          })}
+                        </div>
+                        {r === 4 && <AcMarker ac={ACS[1]} />}
+                      </Fragment>
                     ))}
                   </div>
                 </div>
@@ -280,7 +300,7 @@ export function TempBoard({ isOwner }: { isOwner: boolean }) {
                   variant={feel === f.value ? 'primary' : 'outline'}
                   onPress={() => setFeel(f.value)}
                   aria-pressed={feel === f.value}
-                  className="h-auto min-h-16 min-w-0 flex-col gap-0 whitespace-normal px-0.5 py-2 leading-tight"
+                  className={`h-auto min-h-16 min-w-0 flex-col gap-0 whitespace-normal px-0.5 py-2 leading-tight ${feel === f.value ? '' : 'choice'}`}
                 >
                   {f.lines.map((w) => (
                     <span key={w} className="block">{w}</span>
@@ -292,11 +312,11 @@ export function TempBoard({ isOwner }: { isOwner: boolean }) {
 
           <Field label="3. 희망 온도">
             <div className="flex items-center gap-3">
-              <Button isIconOnly size="lg" variant="outline" aria-label="0.5도 내리기" isDisabled={wish <= WISH_MIN} onPress={() => setWish((w) => Math.max(WISH_MIN, w - WISH_STEP))}>
+              <Button isIconOnly size="lg" variant="outline" className="choice" aria-label="0.5도 내리기" isDisabled={wish <= WISH_MIN} onPress={() => setWish((w) => Math.max(WISH_MIN, w - WISH_STEP))}>
                 <Minus size={20} weight="bold" />
               </Button>
               <output className="min-w-28 text-center text-heading-02 font-bold" aria-live="polite">{fmtTemp(wish)}</output>
-              <Button isIconOnly size="lg" variant="outline" aria-label="0.5도 올리기" isDisabled={wish >= WISH_MAX} onPress={() => setWish((w) => Math.min(WISH_MAX, w + WISH_STEP))}>
+              <Button isIconOnly size="lg" variant="outline" className="choice" aria-label="0.5도 올리기" isDisabled={wish >= WISH_MAX} onPress={() => setWish((w) => Math.min(WISH_MAX, w + WISH_STEP))}>
                 <Plus size={20} weight="bold" />
               </Button>
             </div>
@@ -340,7 +360,7 @@ export function TempBoard({ isOwner }: { isOwner: boolean }) {
                 ? z.rows.map((r) => `${r}줄 ${votes.filter((v) => v.zone === z.id && v.row === r).length}명`).join(' · ')
                 : ''
               return [
-                ...(z.side === 'L' ? [<BandLabel key={`${z.band}-label`} label={band.label} rows={band.rows} />] : []),
+                ...(z.side === 'L' ? [<BandLabel key={`${z.band}-label`} label={band.label} rows={band.rows} showAc />] : []),
                 <button
                   key={z.id}
                   type="button"
@@ -390,7 +410,7 @@ export function TempBoard({ isOwner }: { isOwner: boolean }) {
         <Card.Content className="flex flex-col gap-4">
           <div className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1">
             {[{ id: 'all', label: '전체' }, ...ZONES].map((z) => (
-              <Button key={z.id} size="sm" className="shrink-0" variant={filter === z.id ? 'primary' : 'outline'} onPress={() => setFilter(z.id)}>
+              <Button key={z.id} size="sm" className={`shrink-0 ${filter === z.id ? '' : 'choice'}`} variant={filter === z.id ? 'primary' : 'outline'}  onPress={() => setFilter(z.id)}>
                 {z.label}
               </Button>
             ))}
@@ -419,10 +439,10 @@ export function TempBoard({ isOwner }: { isOwner: boolean }) {
       </Card>
 
       {/* ⑤ 리모콘소유자 영역 */}
-      {isOwner ? <OwnerPanel state={state} rec={rec?.value ?? null} onChanged={load} /> : <OwnerLogin />}
+      {isOwner ? <OwnerPanel state={state} recs={perAc.map((p) => p.rec)} onChanged={load} /> : <OwnerLogin />}
 
       <p className="t-caption px-1">
-        계산 방법: 최근 {WINDOW_MINUTES}분 안에 보낸 의견만 셉니다. 추천 온도 = 희망 온도 중앙값 + 체감 쏠림 보정(평균 체감 × −0.5°C, 최대
+        계산 방법: 최근 {WINDOW_MINUTES}분 안에 보낸 의견만 셉니다. 앞 에어컨은 1·2줄, 뒤 에어컨은 3·4·5줄 의견으로 계산해요. 추천 온도 = 희망 온도 중앙값 + 체감 쏠림 보정(평균 체감 × −0.5°C, 최대
         ±1°C), 0.5°C 단위. 기기마다 의견 하나만 반영돼요.
       </p>
     </div>
@@ -441,11 +461,25 @@ function Field({ label, hint, children }: { label: string; hint?: string; childr
 }
 
 /** 앞·중간·뒤 구간 이름표 (몇 번째 책상 줄인지 함께). */
-function BandLabel({ label, rows }: { label: string; rows: readonly number[] }) {
+function BandLabel({ label, rows, showAc = false }: { label: string; rows: readonly number[]; showAc?: boolean }) {
+  // 이 구간 안에 놓인 에어컨 (앞: 1·2줄 사이, 뒤: 4줄)
+  const ac = showAc ? ACS.find((a) => rows.includes(a.id === 1 ? 2 : 4)) : undefined
   return (
     <div className="flex flex-col items-center justify-center rounded-card bg-muted px-1 py-2 text-center">
       <span className="t-small font-semibold">{label}</span>
       <span className="t-caption">{rowsLabel(rows)}</span>
+      {ac && (
+        <span className="t-caption flex items-center gap-0.5 text-primary"><Snowflake size={12} />에어컨</span>
+      )}
+    </div>
+  )
+}
+
+/** 자리표 안의 에어컨 위치 줄. */
+function AcMarker({ ac }: { ac: (typeof ACS)[number] }) {
+  return (
+    <div className="t-caption flex items-center justify-center gap-1 rounded-md bg-primary-soft py-1 text-primary">
+      <Snowflake size={14} /> {ac.label} ({ac.where})
     </div>
   )
 }
@@ -521,18 +555,10 @@ function OwnerLogin() {
   )
 }
 
-function OwnerPanel({ state, rec, onChanged }: { state: State | null; rec: number | null; onChanged: () => Promise<void> }) {
+function OwnerPanel({ state, recs, onChanged }: { state: State | null; recs: (number | null)[]; onChanged: () => Promise<void> }) {
   const confirm = useConfirm()
   const router = useRouter()
-  const [sp, setSp] = useState<number>(state?.setpoint ?? WISH_DEFAULT)
   const [busy, setBusy] = useState(false)
-  const [init, setInit] = useState(false)
-  useEffect(() => {
-    if (!init && state) {
-      setInit(true)
-      if (state.setpoint !== null) setSp(state.setpoint)
-    }
-  }, [state, init])
 
   async function call(body: object, ok: string) {
     setBusy(true)
@@ -556,23 +582,16 @@ function OwnerPanel({ state, rec, onChanged }: { state: State | null; rec: numbe
         <Card.Description>리모콘소유자에게만 보여요. 실제 에어컨을 바꾼 뒤 그 온도를 기록하면 모두의 화면에 표시돼요.</Card.Description>
       </Card.Header>
       <Card.Content className="flex flex-col gap-4">
-        <div className="flex flex-wrap items-center gap-3">
-          <Button isIconOnly variant="outline" aria-label="0.5도 내리기" isDisabled={sp <= WISH_MIN} onPress={() => setSp((v) => Math.max(WISH_MIN, v - WISH_STEP))}>
-            <Minus weight="bold" />
-          </Button>
-          <output className="min-w-24 text-center text-heading-03 font-bold">{fmtTemp(sp)}</output>
-          <Button isIconOnly variant="outline" aria-label="0.5도 올리기" isDisabled={sp >= WISH_MAX} onPress={() => setSp((v) => Math.min(WISH_MAX, v + WISH_STEP))}>
-            <Plus weight="bold" />
-          </Button>
-          <Button isDisabled={busy} onPress={() => call({ action: 'setpoint', value: sp }, `설정 온도 ${fmtTemp(sp)}로 기록했어요`)}>
-            설정 온도 기록
-          </Button>
-          {rec !== null && rec !== sp && (
-            <Button variant="secondary" isDisabled={busy} onPress={() => setSp(rec)}>
-              추천값({fmtTemp(rec)}) 넣기
-            </Button>
-          )}
-        </div>
+        {state && ACS.map((ac, i) => (
+          <AcControl
+            key={ac.id}
+            ac={ac}
+            current={state.acs[i].setpoint}
+            rec={recs[i]}
+            busy={busy}
+            onSave={(value) => call({ action: 'setpoint', ac: ac.id, value }, value === null ? `${ac.label} 표시를 지웠어요` : `${ac.label}을 ${fmtTemp(value)}로 기록했어요`)}
+          />
+        ))}
         <div className="flex flex-wrap gap-2">
           <Button
             variant="outline"
@@ -599,13 +618,39 @@ function OwnerPanel({ state, rec, onChanged }: { state: State | null; rec: numbe
           >
             로그아웃
           </Button>
-          {state?.setpoint !== null && state?.setpoint !== undefined && (
-            <Button variant="ghost" isDisabled={busy} onPress={() => call({ action: 'setpoint', value: null }, '설정 온도 표시를 지웠어요')}>
-              설정 온도 표시 지우기
-            </Button>
-          )}
         </div>
       </Card.Content>
     </Card>
+  )
+}
+
+function AcControl({ ac, current, rec, busy, onSave }: {
+  ac: (typeof ACS)[number]
+  current: number | null
+  rec: number | null
+  busy: boolean
+  onSave: (value: number | null) => void
+}) {
+  const [sp, setSp] = useState<number>(current ?? WISH_DEFAULT)
+  return (
+    <section className="flex flex-col gap-2 rounded-card border border-default bg-muted p-3">
+      <p className="t-small font-semibold">{ac.label} <span className="t-caption font-normal">· {ac.where}</span></p>
+      <div className="flex flex-wrap items-center gap-3">
+        <Button isIconOnly variant="outline" className="choice" aria-label={`${ac.label} 0.5도 내리기`} isDisabled={sp <= WISH_MIN} onPress={() => setSp((v) => Math.max(WISH_MIN, v - WISH_STEP))}>
+          <Minus weight="bold" />
+        </Button>
+        <output className="min-w-24 text-center text-heading-03 font-bold">{fmtTemp(sp)}</output>
+        <Button isIconOnly variant="outline" className="choice" aria-label={`${ac.label} 0.5도 올리기`} isDisabled={sp >= WISH_MAX} onPress={() => setSp((v) => Math.min(WISH_MAX, v + WISH_STEP))}>
+          <Plus weight="bold" />
+        </Button>
+        <Button isDisabled={busy} onPress={() => onSave(sp)}>설정 온도 기록</Button>
+        {rec !== null && rec !== sp && (
+          <Button variant="secondary" isDisabled={busy} onPress={() => setSp(rec)}>추천값({fmtTemp(rec)}) 넣기</Button>
+        )}
+        {current !== null && (
+          <Button variant="ghost" isDisabled={busy} onPress={() => onSave(null)}>표시 지우기</Button>
+        )}
+      </div>
+    </section>
   )
 }

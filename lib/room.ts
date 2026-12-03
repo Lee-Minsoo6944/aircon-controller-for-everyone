@@ -2,21 +2,27 @@
 import { db, ensureSchema } from '@/lib/db'
 import { WINDOW_MINUTES, ZONE_IDS, type Vote } from '@/lib/temp'
 
+export type Setpoint = { setpoint: number | null; setpointAt: string | null }
+
 export type RoomState = {
   now: string
   since: string // 이 시각 이후의 의견만 집계
   windowMinutes: number
-  setpoint: number | null
-  setpointAt: string | null
+  acs: Setpoint[] // ACS 순서대로 (앞, 뒤)
   votes: Vote[]
   mine: (Vote & { row: number; side: string; updatedAt: string }) | null
 }
 
+const toSetpoint = (value: string | null, at: Date | null): Setpoint => ({
+  setpoint: value === null ? null : Number(value),
+  setpointAt: at ? at.toISOString() : null,
+})
+
 export async function readState(device: string | null): Promise<RoomState> {
   await ensureSchema()
   const sql = db()
-  const [room] = await sql<{ setpoint: string | null; setpoint_at: Date | null; since: Date; now: Date }[]>`
-    SELECT setpoint::text, setpoint_at,
+  const [room] = await sql<{ setpoint: string | null; setpoint_at: Date | null; setpoint2: string | null; setpoint2_at: Date | null; since: Date; now: Date }[]>`
+    SELECT setpoint::text, setpoint_at, setpoint2::text, setpoint2_at,
            greatest(now() - make_interval(mins => ${WINDOW_MINUTES}::int), reset_at) AS since,
            now() AS now
     FROM room_state WHERE id = 1`
@@ -30,8 +36,10 @@ export async function readState(device: string | null): Promise<RoomState> {
     now: room.now.toISOString(),
     since: room.since.toISOString(),
     windowMinutes: WINDOW_MINUTES,
-    setpoint: room.setpoint === null ? null : Number(room.setpoint),
-    setpointAt: room.setpoint_at ? room.setpoint_at.toISOString() : null,
+    acs: [
+      toSetpoint(room.setpoint, room.setpoint_at),
+      toSetpoint(room.setpoint2, room.setpoint2_at),
+    ],
     // 다른 사람에게는 기기 id 를 보내지 않아요 (익명).
     votes: rows.map((r) => ({ zone: r.zone, row: r.seat_row, feel: r.feel, wish: Number(r.wish) })),
     mine: mineRow

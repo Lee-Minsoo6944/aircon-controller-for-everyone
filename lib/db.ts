@@ -78,6 +78,9 @@ export function ensureSchema(): Promise<void> {
           reset_at    timestamptz  NOT NULL DEFAULT 'epoch'
         )
       `
+      // 에어컨 2대: 기존 setpoint 는 1번, setpoint2 는 2번 에어컨이에요.
+      await migrate`ALTER TABLE room_state ADD COLUMN IF NOT EXISTS setpoint2 numeric(3,1)`
+      await migrate`ALTER TABLE room_state ADD COLUMN IF NOT EXISTS setpoint2_at timestamptz`
       await migrate`INSERT INTO room_state (id) VALUES (1) ON CONFLICT (id) DO NOTHING`
     } finally {
       await migrate.end()

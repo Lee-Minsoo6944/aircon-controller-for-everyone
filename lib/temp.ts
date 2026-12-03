@@ -22,6 +22,15 @@ export const BANDS = [
   { id: 'B', label: '뒤', rows: [4, 5] },
 ] as const
 
+/**
+ * 에어컨 2대. 1번은 1·2줄 사이, 2번은 4줄 위치예요. 각 줄은 더 가까운 에어컨에 배정해요.
+ * 위치가 바뀌면 where 와 rows 를 고치면 돼요.
+ */
+export const ACS = [
+  { id: 1, label: '앞 에어컨', where: '1·2줄 사이', rows: [1, 2] },
+  { id: 2, label: '뒤 에어컨', where: '4줄', rows: [3, 4, 5] },
+] as const
+
 export const SIDES = [
   { id: 'L', label: '왼쪽' },
   { id: 'R', label: '오른쪽' },
