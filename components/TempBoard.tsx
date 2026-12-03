@@ -300,7 +300,7 @@ export function TempBoard({ isOwner }: { isOwner: boolean }) {
                   variant={feel === f.value ? 'primary' : 'outline'}
                   onPress={() => setFeel(f.value)}
                   aria-pressed={feel === f.value}
-                  className={`h-auto min-h-16 min-w-0 flex-col gap-0 whitespace-normal px-0.5 py-2 leading-tight ${feel === f.value ? '' : 'choice'}`}
+                  className={`h-auto min-h-16 w-full min-w-0 flex-col gap-0 whitespace-normal px-0.5 py-2 leading-tight ${feel === f.value ? '' : 'choice'}`}
                 >
                   {f.lines.map((w) => (
                     <span key={w} className="block">{w}</span>
