@@ -27,7 +27,7 @@ import { AxHubClient, type TenantScopedClient, type TenantGatewayClient, type Ga
 const API_BASE = process.env.APPHUB_API_URL || 'https://api.axhub.ai'
 export const APP_SLUG = process.env.APPHUB_APP_SLUG || 'classroom-temp'
 export const TENANT = process.env.APPHUB_TENANT || 'lounge'
-const APP_NAME_RAW = process.env.APPHUB_APP_NAME || 'classroom-temp'
+const APP_NAME_RAW = process.env.APPHUB_APP_NAME || '강의실 온도'
 
 const isSet = (v: string): boolean => Boolean(v) && !v.includes('{{')
 

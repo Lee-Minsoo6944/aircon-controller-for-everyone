@@ -60,16 +60,27 @@ export function ensureSchema(): Promise<void> {
     // 마이그레이션은 직결 세션(DIRECT_URL)으로 — advisory lock 등 세션 기능이 필요할 수 있어요.
     const migrate = postgres(DIRECT_URL, { max: 1 })
     try {
+      // 의견: 기기(브라우저)마다 한 줄. 다시 보내면 덮어써요 → 한 사람 = 최신 의견 하나.
       await migrate`
-        CREATE TABLE IF NOT EXISTS todos (
-          id         bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-          user_key   text        NOT NULL,
-          title      text        NOT NULL,
-          done       boolean     NOT NULL DEFAULT false,
-          created_at timestamptz NOT NULL DEFAULT now()
+        CREATE TABLE IF NOT EXISTS temp_votes (
+          device_id  text         PRIMARY KEY,
+          zone       text         NOT NULL,
+          feel       smallint     NOT NULL,
+          wish       numeric(3,1) NOT NULL,
+          updated_at timestamptz  NOT NULL DEFAULT now()
         )
       `
-      await migrate`CREATE INDEX IF NOT EXISTS todos_user_key_idx ON todos (user_key)`
+      await migrate`CREATE INDEX IF NOT EXISTS temp_votes_updated_idx ON temp_votes (updated_at)`
+      // 강의실 상태: 한 줄(id=1). 현재 에어컨 설정 온도와 "새로 시작" 시각.
+      await migrate`
+        CREATE TABLE IF NOT EXISTS room_state (
+          id          smallint     PRIMARY KEY DEFAULT 1,
+          setpoint    numeric(3,1),
+          setpoint_at timestamptz,
+          reset_at    timestamptz  NOT NULL DEFAULT 'epoch'
+        )
+      `
+      await migrate`INSERT INTO room_state (id) VALUES (1) ON CONFLICT (id) DO NOTHING`
     } finally {
       await migrate.end()
     }
