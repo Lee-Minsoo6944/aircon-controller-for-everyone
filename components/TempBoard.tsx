@@ -256,7 +256,7 @@ export function TempBoard({ isInstructor, loginHref }: { isInstructor: boolean; 
                         {SIDES.map((sd) => {
                           const on = seat?.row === r && seat.side === sd.id
                           return (
-                            <Button key={sd.id} variant={on ? 'primary' : 'outline'} onPress={() => setSeat({ row: r, side: sd.id })} aria-pressed={on} className="h-11 min-w-0 px-1">
+                            <Button key={sd.id} variant={on ? 'primary' : 'outline'} onPress={() => setSeat({ row: r, side: sd.id })} aria-pressed={on} className="h-11 w-full min-w-0 px-1">
                               {r}줄 {sd.label}
                             </Button>
                           )
