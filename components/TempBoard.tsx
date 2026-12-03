@@ -261,7 +261,7 @@ export function TempBoard({ isInstructor, loginHref }: { isInstructor: boolean; 
                   aria-pressed={feel === f.value}
                   className="h-auto min-h-16 min-w-0 flex-col gap-0 whitespace-normal px-0.5 py-2 leading-tight"
                 >
-                  {f.label.split(' ').map((w) => (
+                  {f.lines.map((w) => (
                     <span key={w} className="block">{w}</span>
                   ))}
                 </Button>

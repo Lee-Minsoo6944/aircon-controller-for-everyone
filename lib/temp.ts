@@ -25,11 +25,11 @@ export const zoneLabel = (id: string) => ZONES.find((z) => z.id === id)?.label ?
 
 /** 체감 5단계. 음수 = 추움, 양수 = 더움. */
 export const FEELS = [
-  { value: -2, label: '많이 추워요', short: '많이 추움' },
-  { value: -1, label: '조금 추워요', short: '조금 추움' },
-  { value: 0, label: '적당해요', short: '적당' },
-  { value: 1, label: '조금 더워요', short: '조금 더움' },
-  { value: 2, label: '많이 더워요', short: '많이 더움' },
+  { value: -2, label: '많이 추워요', short: '많이 추움', lines: ['많이', '추워요'] },
+  { value: -1, label: '조금 추워요', short: '조금 추움', lines: ['조금', '추워요'] },
+  { value: 0, label: '적당해요', short: '적당', lines: ['적당', '해요'] },
+  { value: 1, label: '조금 더워요', short: '조금 더움', lines: ['조금', '더워요'] },
+  { value: 2, label: '많이 더워요', short: '많이 더움', lines: ['많이', '더워요'] },
 ] as const
 
 export type Vote = { zone: string; feel: number; wish: number }
