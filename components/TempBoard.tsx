@@ -519,8 +519,8 @@ function SeatMap({ seats, renderSeat }: { seats: RowSeats[]; renderSeat: (row: n
             <span className="t-caption font-semibold">{i + 1}줄</span>
             {side(i + 1, 'L', r.L, maxL)}
             {/* 앞 에어컨: 1·2줄 경계 통로에 겹쳐 표시(줄 간격 추가 없음), 뒤 에어컨: 4줄 통로 */}
-            <div className="relative flex justify-center">
-              {i === 0 && <div className="absolute left-1/2 top-full z-10 -translate-x-1/2 -translate-y-1/2"><AcMarker ac={ACS[0]} /></div>}
+            <div className="relative flex justify-center self-stretch">
+              {i === 0 && <div className="absolute left-1/2 top-[calc(100%+0.1875rem)] z-10 -translate-x-1/2 -translate-y-1/2"><AcMarker ac={ACS[0]} /></div>}
               {i === 3 && <AcMarker ac={ACS[1]} />}
             </div>
             {side(i + 1, 'R', r.R, maxR)}
